@@ -1,0 +1,12 @@
+{
+  "name": "EHS C (synthetic)",
+  "departments": {
+    "admission": "http://127.0.0.1:8121",
+    "ward": "http://127.0.0.1:8122"
+  },
+  "gateway": "http://127.0.0.1:8203",
+  "hospital": "H-C",
+  "lan_token": "lan-H-C-dev",
+  "match_secret": "network-match-dev",
+  "stale_after_seconds": 20
+}

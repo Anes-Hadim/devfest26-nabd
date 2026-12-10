@@ -1,0 +1,163 @@
+"""Start / stop / cut / restore any part of the demo network, without Docker.
+
+    python scripts/nabd.py start            # everything (3 hospitals)
+    python scripts/nabd.py status
+    python scripts/nabd.py isolate gw:H-A   # cut hospital A's WAN link (it keeps working locally)
+    python scripts/nabd.py reconnect gw:H-A # reconnect: Raft catches up, outbox drains
+    python scripts/nabd.py isolate H-A/lab  # cut one department from the hospital LAN
+    python scripts/nabd.py cut H-A/lab      # freeze one process = machine hangs (SIGSTOP)
+    python scripts/nabd.py restore H-A/lab  # SIGCONT
+    python scripts/nabd.py kill gw:H-A      # crash a gateway (hospital A offline to peers)
+    python scripts/nabd.py start gw:H-A     # bring it back
+    python scripts/nabd.py stop             # stop everything
+    python scripts/nabd.py reset            # stop + delete data (keeps keys)
+
+Names: "H-A/admission" (a department), "gw:H-A" (a gateway), "H-A" (a whole hospital).
+"""
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+import httpx
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PIDS = os.path.join(ROOT, "data", "pids.json")
+HOSPITALS = ["H-A", "H-B", "H-C"]
+
+
+def services() -> dict:
+    out = {}
+    for h in HOSPITALS:
+        topo = json.load(open(os.path.join(ROOT, "config", f"{h}.json")))
+        for dept, url in topo["departments"].items():
+            out[f"{h}/{dept}"] = {"module": "nabd.core", "url": url,
+                                  "env": {"NABD_HOSPITAL": h, "NABD_DEPARTMENT": dept,
+                                          "NABD_PORT": url.rsplit(":", 1)[1]}}
+        out[f"gw:{h}"] = {"module": "nabd.gateway", "url": topo["gateway"], "env": {"NABD_ORG": h}}
+    return out
+
+
+def load_pids() -> dict:
+    return json.load(open(PIDS)) if os.path.exists(PIDS) else {}
+
+
+def save_pids(p: dict) -> None:
+    os.makedirs(os.path.dirname(PIDS), exist_ok=True)
+    json.dump(p, open(PIDS, "w"), indent=1)
+
+
+def alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def select(name: str | None) -> list[str]:
+    all_ = services()
+    if not name or name == "all":
+        return list(all_)
+    if name in all_:
+        return [name]
+    picked = [n for n in all_ if n.startswith(name + "/") or n == f"gw:{name}"]
+    if not picked:
+        sys.exit(f"unknown service {name}; try: {', '.join(all_)}")
+    return picked
+
+
+def start(name=None):
+    keys_ok = all(os.path.exists(os.path.join(ROOT, "data", "keys", f"{h}.json")) for h in HOSPITALS)
+    if not keys_ok or not os.path.exists(os.path.join(ROOT, "config", "genesis.json")):
+        subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "genesis.py")], check=True)
+    pids, svcs = load_pids(), services()
+    os.makedirs(os.path.join(ROOT, "data", "logs"), exist_ok=True)
+    for n in select(name):
+        if n in pids and alive(pids[n]):
+            continue
+        log = open(os.path.join(ROOT, "data", "logs", n.replace("/", "_").replace(":", "_") + ".log"), "a")
+        env = dict(os.environ, PYTHONPATH=ROOT, **svcs[n]["env"])
+        p = subprocess.Popen([sys.executable, "-m", svcs[n]["module"]], cwd=ROOT, env=env, stdout=log,
+                             stderr=subprocess.STDOUT, start_new_session=True)
+        pids[n] = p.pid
+    save_pids(pids)
+    wait_ready(select(name))
+
+
+def wait_ready(names, timeout=20):
+    svcs, t0 = services(), time.time()
+    for n in names:
+        while time.time() - t0 < timeout:
+            try:
+                httpx.get(svcs[n]["url"] + "/status", timeout=1)
+                break
+            except Exception:
+                time.sleep(0.3)
+    status()
+
+
+def signal_to(name, sig, forget=False):
+    pids = load_pids()
+    for n in select(name):
+        if n in pids and alive(pids[n]):
+            os.kill(pids[n], sig)
+            if forget:
+                for _ in range(50):
+                    if not alive(pids[n]):
+                        break
+                    time.sleep(0.1)
+        if forget:
+            pids.pop(n, None)
+    save_pids(pids)
+
+
+def network(name, isolated: bool):
+    svcs = services()
+    for n in select(name):
+        r = httpx.post(svcs[n]["url"] + "/admin/network", json={"isolated": isolated},
+                       headers={"X-Nabd-Admin": os.environ.get("NABD_ADMIN_TOKEN", "admin-dev")}, timeout=10)
+        print(f"  {n}: {r.json()}")
+
+
+def status():
+    pids, svcs = load_pids(), services()
+    for n, s in svcs.items():
+        state = "stopped"
+        if n in pids and alive(pids[n]):
+            try:
+                httpx.get(s["url"] + "/status", timeout=0.8)
+                state = "up"
+            except Exception:
+                state = "CUT (frozen)" if alive(pids[n]) else "down"
+        print(f"  {n:16s} {s['url']:24s} {state}")
+
+
+if __name__ == "__main__":
+    cmd, arg = (sys.argv[1:] + [None, None])[:2]
+    if cmd == "start":
+        start(arg)
+    elif cmd == "stop":
+        signal_to(arg, signal.SIGCONT); signal_to(arg, signal.SIGTERM, forget=True); status()
+    elif cmd == "kill":
+        signal_to(arg, signal.SIGKILL, forget=True); status()
+    elif cmd == "cut":
+        signal_to(arg, signal.SIGSTOP); print(f"cut {arg}")
+    elif cmd == "restore":
+        signal_to(arg, signal.SIGCONT); print(f"restored {arg}")
+    elif cmd == "isolate":
+        network(arg, True)
+    elif cmd == "reconnect":
+        network(arg, False)
+    elif cmd == "status":
+        status()
+    elif cmd == "reset":
+        signal_to(None, signal.SIGCONT); signal_to(None, signal.SIGTERM, forget=True)
+        for h in HOSPITALS:
+            shutil.rmtree(os.path.join(ROOT, "data", h), ignore_errors=True)
+        print("data reset (keys kept)")
+    else:
+        print(__doc__)

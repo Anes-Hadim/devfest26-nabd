@@ -1,0 +1,106 @@
+# Team 1: Hospital core (schema + skeleton)
+
+This part covers the **35% criterion**: *"one hospital runs its core operations reliably on its own… how essential work continues during disruptions, and how the system enforces the controls in your privacy and security audit."*
+
+## 1. What is built and tested
+
+| Piece | File | Status |
+|---|---|---|
+| Operations catalog: 31 operations across 6 departments | `nabd/shared/catalog.py` | ✅ |
+| Event envelope (FHIR R4 resource + origin, author, version) | `nabd/shared/events.py` | ✅ |
+| Hybrid logical clock | `nabd/shared/hlc.py` | ✅ |
+| Department node: log, projection, escrow, parking | `nabd/core/store.py` | ✅ |
+| Command rules: RBAC, ids, 4-eyes check, identity match keys | `nabd/core/rules.py` | ✅ |
+| HTTP API: commands, reads with freshness, history, duplicates, audit, catalog, LAN-cut switch | `nabd/core/app.py` | ✅ |
+| Unit tests (idempotency, parking, ownership, escrow, audit tamper) | `tests/test_core.py` | ✅ |
+| End-to-end run, including a ward + pharmacy LAN cut | `scripts/demo_journey.py`, steps 0–3 | ✅ |
+
+## 2. Design decisions, and why (say these to the judges)
+
+**One program per department, each with its own SQLite file.** The brief says "each department needs a way to keep working independently". A department that shares a central server goes down when that server does. With this design, the Lab PC keeps working if the Ward PC, the LAN switch or the hospital's server room fails. SQLite has zero administration, a single file to back up, survives power cuts (WAL journal) and runs on the old PCs hospitals actually have.
+
+**Append-only event log, with state computed from events (event sourcing).** Every change is an immutable event carrying who did it, where, when (HLC) and which version it was based on. This gives four things the brief asks for:
+- provenance ("preserve the originating organization, author and version");
+- a complete history ("which version can staff rely on": `GET /resources/{type}/{id}/history`);
+- an audit trail;
+- replication without duplicates: `event_id` is the dedup key, so an event that arrives twice by two paths is applied once.
+
+**Ownership, with handover as an ownership transfer.** Each resource instance has exactly one owning department. Only the owner writes it; everyone else reads a dated copy. `encounter.transferred` moves ownership, which mirrors the real clinical handover the brief keeps asking about ("hand the encounter over to the team responsible for care"). Because two departments never write the same thing, **conflicts are impossible by construction**. There is no "last writer wins" anywhere, so no data is silently lost.
+
+**Four safety classes.** This is the core idea for the "what can staff safely do when agreement is unavailable" question.
+
+| Class | Rule when the network is cut | Examples |
+|---|---|---|
+| APPEND | always allowed; never conflicts | vitals, triage, notes |
+| OWNER | the owner writes; others read a copy labelled with its age (`freshness`); requests queue in the log | lab results, prescriptions, encounters |
+| ESCROW | spend only units you control | beds, OR slots, drug stock |
+| HOLD | recorded as pending; finalized later by the gateway or a human | referral to another hospital, identity merge |
+
+**Escrow for scarce resources.** The ward reserves bed-5 and bed-6 for Emergency, and the pharmacy reserves 30 aspirin for the ward. The holder can use its reserve offline, and nobody else can use it. The invariant is that every unit is controlled by exactly one department at a time, so offline decisions cannot double-book. It mirrors the **ward stock (dotation)** that Algerian hospitals already use, so staff understand it immediately. Mention this in the solution document's "existing solutions" section: you digitized a paper practice that already works.
+
+**Pull-based gossip replication.** Each department pulls the event logs of the others every second (`GET /events?after=cursor`) and serves everything it has seen, including events from third parties. If Admission→Lab is broken but Admission→Ward→Lab works, the Lab still gets the order. Events whose dependencies have not arrived yet are **parked**, then retried automatically.
+
+**Hybrid logical clocks.** Department PCs drift and have no NTP without internet. An HLC keeps timestamps close to wall time but guarantees causal order: a result is never ordered before its order.
+
+**Security built in, not bolted on.** The privacy and security audit is mandatory, and these are the controls it can point to:
+- RBAC per role *and* per department node (a ward nurse cannot act from the lab PC).
+- Minimum-necessary read scopes (`READ_SCOPES`): a pharmacist cannot read lab results (tested).
+- Four-eyes rule: the technician who entered a result cannot verify it; only a biologist can release it.
+- A hash-chained audit of every command and read, with `GET /audit` showing `verify.ok`. Editing a past row breaks the chain (tested).
+- Raw national ID numbers (NIN) never leave the hospital. Only a keyed hash (`urn:nabd:match`) is shared, which is used to find duplicates.
+
+## 3. How to add an operation (about 10 minutes each)
+
+Example: maternity, which the brief explicitly suggests.
+
+1. Add the department to `DEPARTMENTS` and its roles (`midwife`, `obstetrician`) to `ROLES` in `catalog.py`.
+2. Add entries to `CATALOG`:
+   ```python
+   _spec("labour.admitted", "Encounter", "create", OWNER, {"midwife", "obstetrician"}, "Admit to the delivery room."),
+   _spec("delivery.recorded", "Procedure", "create", OWNER, {"obstetrician", "midwife"}, "Record the delivery."),
+   _spec("newborn.registered", "Patient", "create", OWNER, {"midwife"}, "Register the newborn (linked to the mother)."),
+   _spec("partogram.recorded", "Observation", "create", APPEND, {"midwife"}, "Labour monitoring."),
+   ```
+3. Add required fields to `REQUIRED` in `rules.py` if the resource type is new (`Procedure: ["subject", "code"]`).
+4. Add the role's read scope to `READ_SCOPES`.
+5. Add the department to `config/H-A.json` with a port, plus a user to `fixtures/users.json`.
+
+Replication, audit, RBAC, `/catalog` and the UI forms pick it up automatically.
+
+## 4. What to add next (ordered by judging impact)
+
+**Must have before the demo**
+1. **Department worklists.** Add `GET /worklist` per department: lab orders without a result, prescriptions without a dispense, OR requests without a slot. This is how staff "act on the information they need" and gives the UI team its main screens.
+2. **Missing operations the brief names.** Visit and procedure scheduling exists (`appointment.scheduled`). Still missing:
+   - pharmacy fulfilment status visible to care staff: join `MedicationDispense` to `MedicationRequest` in a read;
+   - specimen status updates;
+   - imaging exam status;
+   - surgery → ward post-operative handover (it is `encounter.transferred` with `to_department=ward`; add a handover note);
+   - discharge that also releases the bed.
+3. **Compound commands.** Example: `discharge` = `encounter.discharged` + `bed.released`, done in one transaction in `store.commit_local`.
+4. **Backup / restore scripts** (a required deliverable): `sqlite3 file ".backup data/backup/…"` per department, plus a restore and a re-sync check.
+
+**Strong extras**
+
+5. **Escrow refill policy.** The ward requests a new grant when its quota falls below a threshold. Show it on the dashboard.
+6. **Real offline login.** Replace the static tokens with local password + PIN accounts (bcrypt) per hospital, or a local Keycloak. No external identity provider (Autonomy criterion).
+7. **Encryption at rest** on department PCs (SQLCipher) and TLS on the LAN. Put both in the audit as "implemented" or "residual risk".
+8. **Arabic/French labels** for each catalog entry, so the UI is generated from `/catalog`.
+
+## 5. Variations you can choose (and how to justify each)
+
+| Variation | When to choose it | Trade-off to state |
+|---|---|---|
+| Push replication (Server-Sent Events) instead of 1 s pull | you want instant UI updates in the demo | more connections; keep pull as the fallback |
+| PostgreSQL per department | big CHU with heavy load | needs a DBA; SQLite is enough for a pilot |
+| CRDT (Automerge) for clinical notes | several people edit one note | more complex; APPEND already avoids conflicts |
+| Run all departments on one server, one process each | small hospital with one PC room | loses the "department survives server failure" property |
+| Raspberry Pi per department | to show the minimum hardware | slower; good for the "Alignment" criterion |
+
+## 6. Interfaces the other teams rely on (do not break)
+
+- `POST /commands {type, resource, body, command_id?}` with `Authorization: Bearer <token>`
+- `GET /resources/{type}/{id}` returns `{resource, version, freshness}`; `GET /resources/{type}?patient=`
+- `GET /events?after=&limit=` with `X-Nabd-Lan` (the gateway bridge uses it)
+- `referral.requested` body: `{to_org, purpose, summary, include: ["Type/id", …]}`; the gateway resolves it with `hold.resolved`
+- `GET /catalog`, `GET /status`, `GET /audit`, `POST /admin/network {isolated}`

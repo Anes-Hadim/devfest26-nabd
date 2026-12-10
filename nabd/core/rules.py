@@ -1,0 +1,119 @@
+"""Turn a user's command into an event: access control, ids, domain checks.
+
+Store.apply() holds the rules that must be identical on every replica
+(ownership, versions, escrow). This module holds rules that only make sense
+where the command is typed: who the user is, minting ids, filling defaults.
+"""
+from __future__ import annotations
+
+import json
+
+from fastapi import HTTPException
+
+from nabd.shared.catalog import CATALOG, HOLD, ROLES, can_emit
+from nabd.shared.events import Command
+from nabd.shared.util import match_key, new_id
+
+ID_PREFIX = {
+    "Patient": "pat", "Encounter": "enc", "Observation": "obs", "Communication": "com",
+    "ServiceRequest": "sr", "Specimen": "spc", "DiagnosticReport": "dr", "MedicationRequest": "mrq",
+    "MedicationDispense": "mdp", "MedicationAdministration": "mad", "Appointment": "apt", "Task": "tsk",
+    "nabd:Pool": "pool", "nabd:Grant": "grant",
+}
+
+REQUIRED = {
+    "Patient": ["name"],
+    "Encounter": ["subject"],
+    "Observation": ["code", "subject"],
+    "Communication": ["subject", "payload"],
+    "ServiceRequest": ["code", "subject"],
+    "Specimen": ["subject", "type"],
+    "DiagnosticReport": ["code", "subject"],
+    "MedicationRequest": ["medicationCodeableConcept", "subject"],
+    "MedicationDispense": ["medicationCodeableConcept", "subject"],
+    "MedicationAdministration": ["medicationCodeableConcept", "subject"],
+    "Appointment": ["participant"],
+    "Task": ["for"],
+}
+
+
+def build_event(cmd: Command, user: dict, ctx) -> dict:
+    spec = CATALOG.get(cmd.type)
+    if not spec:
+        raise HTTPException(400, f"unknown operation {cmd.type}")
+    role = user["role"]
+    if not can_emit(role, cmd.type):
+        raise HTTPException(403, f"role {role} may not perform {cmd.type}")
+    if ROLES.get(role) not in ("*", ctx.department):
+        raise HTTPException(403, f"role {role} works in {ROLES.get(role)}, not on the {ctx.department} node")
+
+    res = dict(cmd.resource)
+    res["resourceType"] = spec.resource
+    body = dict(cmd.body)
+    base_version = None
+
+    if spec.op == "create":
+        res["id"] = res.get("id") if cmd.type == "pool.defined" and res.get("id") else \
+            new_id(f"{ctx.hospital}-{ID_PREFIX.get(spec.resource, 'res')}")
+        missing = [f for f in REQUIRED.get(spec.resource, []) if f not in res]
+        if missing:
+            raise HTTPException(422, f"{spec.resource} needs {missing}")
+    else:
+        if spec.resource.startswith("nabd:"):
+            # escrow updates carry their target in body
+            res["id"] = body.get("pool_id") or body.get("grant_id") or ""
+        else:
+            if "id" not in res:
+                raise HTTPException(422, "update needs resource.id")
+            cur = ctx.store.get(spec.resource, res["id"])
+            if not cur:
+                raise HTTPException(404, f"{spec.resource}/{res['id']} not found on this node")
+            # Optimistic concurrency: a UI should send the version it displayed.
+            base_version = str(body.pop("base_version", cur["version"]))
+
+    # ---- operation-specific rules ------------------------------------------
+    if cmd.type == "patient.registered":
+        ids = list(res.get("identifier", []))
+        for ident in list(ids):
+            if ident.get("system") in ("urn:dz:nin", "urn:dz:chifa") and ident.get("value"):
+                ids.append({"system": "urn:nabd:match", "value": match_key(ident["value"], ctx.match_secret)})
+        ids.append({"system": f"urn:nabd:local:{ctx.hospital}", "value": res["id"]})
+        res["identifier"] = ids
+        res.setdefault("active", True)
+
+    if cmd.type == "lab.result.verified":
+        obs_ids = body.get("observation_ids") or []
+        if not obs_ids:
+            raise HTTPException(422, "observation_ids required")
+        for oid in obs_ids:
+            obs = ctx.store.get("Observation", oid)
+            if not obs:
+                raise HTTPException(404, f"Observation/{oid} not found")
+            author = next((t["code"] for t in json.loads(obs["data"])["meta"]["tag"]
+                           if t["system"] == "urn:nabd:author"), None)
+            if author == user["user_id"]:
+                raise HTTPException(409, "four-eyes rule: the person who entered a result cannot verify it")
+        res["result"] = [{"reference": f"Observation/{o}"} for o in obs_ids]
+        res.setdefault("status", "final")
+
+    if cmd.type == "escrow.granted" and not body.get("holder"):
+        raise HTTPException(422, "body.holder (department) required")
+
+    status = "committed"
+    if spec.safety == HOLD and spec.op == "create":
+        res.setdefault("status", "requested")
+        res["businessStatus"] = {"text": "held: waiting for peer agreement or a human decision"}
+        status = "held"
+
+    event_id = f"ev-{cmd.command_id}" if cmd.command_id else new_id("ev")
+    return {
+        "event_id": event_id,
+        "type": cmd.type,
+        "hlc": ctx.hlc.now(),
+        "origin": {"hospital": ctx.hospital, "department": ctx.department},
+        "author": {"user_id": user["user_id"], "role": role},
+        "resource": res,
+        "base_version": base_version,
+        "body": body,
+        "status": status,
+    }

@@ -1,0 +1,16 @@
+{
+  "name": "CHU A (synthetic)",
+  "departments": {
+    "admission": "http://127.0.0.1:8101",
+    "ward": "http://127.0.0.1:8102",
+    "lab": "http://127.0.0.1:8103",
+    "pharmacy": "http://127.0.0.1:8104",
+    "surgery": "http://127.0.0.1:8105",
+    "radiology": "http://127.0.0.1:8106"
+  },
+  "gateway": "http://127.0.0.1:8201",
+  "hospital": "H-A",
+  "lan_token": "lan-H-A-dev",
+  "match_secret": "network-match-dev",
+  "stale_after_seconds": 20
+}

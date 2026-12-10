@@ -1,0 +1,198 @@
+[
+ {
+  "hospital": "H-A",
+  "user_id": "H-A-admission_officer",
+  "name": "Amina (admission)",
+  "role": "admission_officer",
+  "token": "tok-H-A-admission_officer"
+ },
+ {
+  "hospital": "H-A",
+  "user_id": "H-A-er_nurse",
+  "name": "Yacine (ER nurse)",
+  "role": "er_nurse",
+  "token": "tok-H-A-er_nurse"
+ },
+ {
+  "hospital": "H-A",
+  "user_id": "H-A-er_physician",
+  "name": "Dr Kamel (ER)",
+  "role": "er_physician",
+  "token": "tok-H-A-er_physician"
+ },
+ {
+  "hospital": "H-A",
+  "user_id": "H-A-ward_nurse",
+  "name": "Sara (cardio ward nurse)",
+  "role": "ward_nurse",
+  "token": "tok-H-A-ward_nurse"
+ },
+ {
+  "hospital": "H-A",
+  "user_id": "H-A-ward_physician",
+  "name": "Dr Leila (cardio)",
+  "role": "ward_physician",
+  "token": "tok-H-A-ward_physician"
+ },
+ {
+  "hospital": "H-A",
+  "user_id": "H-A-lab_technician",
+  "name": "Mourad (lab tech)",
+  "role": "lab_technician",
+  "token": "tok-H-A-lab_technician"
+ },
+ {
+  "hospital": "H-A",
+  "user_id": "H-A-lab_biologist",
+  "name": "Dr Nadia (biologist)",
+  "role": "lab_biologist",
+  "token": "tok-H-A-lab_biologist"
+ },
+ {
+  "hospital": "H-A",
+  "user_id": "H-A-pharmacist",
+  "name": "Rachid (pharmacist)",
+  "role": "pharmacist",
+  "token": "tok-H-A-pharmacist"
+ },
+ {
+  "hospital": "H-A",
+  "user_id": "H-A-surgeon",
+  "name": "Dr Farid (surgeon)",
+  "role": "surgeon",
+  "token": "tok-H-A-surgeon"
+ },
+ {
+  "hospital": "H-A",
+  "user_id": "H-A-or_coordinator",
+  "name": "Hana (OR coordinator)",
+  "role": "or_coordinator",
+  "token": "tok-H-A-or_coordinator"
+ },
+ {
+  "hospital": "H-A",
+  "user_id": "H-A-radiographer",
+  "name": "Bilal (radiographer)",
+  "role": "radiographer",
+  "token": "tok-H-A-radiographer"
+ },
+ {
+  "hospital": "H-A",
+  "user_id": "H-A-radiologist",
+  "name": "Dr Souad (radiologist)",
+  "role": "radiologist",
+  "token": "tok-H-A-radiologist"
+ },
+ {
+  "hospital": "H-A",
+  "user_id": "H-A-gateway",
+  "name": "Hospital gateway (service)",
+  "role": "gateway",
+  "token": "tok-H-A-gateway"
+ },
+ {
+  "hospital": "H-B",
+  "user_id": "H-B-admission_officer",
+  "name": "Amina (admission)",
+  "role": "admission_officer",
+  "token": "tok-H-B-admission_officer"
+ },
+ {
+  "hospital": "H-B",
+  "user_id": "H-B-er_physician",
+  "name": "Dr Kamel (ER)",
+  "role": "er_physician",
+  "token": "tok-H-B-er_physician"
+ },
+ {
+  "hospital": "H-B",
+  "user_id": "H-B-ward_nurse",
+  "name": "Sara (cardio ward nurse)",
+  "role": "ward_nurse",
+  "token": "tok-H-B-ward_nurse"
+ },
+ {
+  "hospital": "H-B",
+  "user_id": "H-B-ward_physician",
+  "name": "Dr Leila (cardio)",
+  "role": "ward_physician",
+  "token": "tok-H-B-ward_physician"
+ },
+ {
+  "hospital": "H-B",
+  "user_id": "H-B-lab_technician",
+  "name": "Mourad (lab tech)",
+  "role": "lab_technician",
+  "token": "tok-H-B-lab_technician"
+ },
+ {
+  "hospital": "H-B",
+  "user_id": "H-B-lab_biologist",
+  "name": "Dr Nadia (biologist)",
+  "role": "lab_biologist",
+  "token": "tok-H-B-lab_biologist"
+ },
+ {
+  "hospital": "H-B",
+  "user_id": "H-B-gateway",
+  "name": "Hospital gateway (service)",
+  "role": "gateway",
+  "token": "tok-H-B-gateway"
+ },
+ {
+  "hospital": "H-C",
+  "user_id": "H-C-admission_officer",
+  "name": "Amina (admission)",
+  "role": "admission_officer",
+  "token": "tok-H-C-admission_officer"
+ },
+ {
+  "hospital": "H-C",
+  "user_id": "H-C-er_physician",
+  "name": "Dr Kamel (ER)",
+  "role": "er_physician",
+  "token": "tok-H-C-er_physician"
+ },
+ {
+  "hospital": "H-C",
+  "user_id": "H-C-ward_nurse",
+  "name": "Sara (cardio ward nurse)",
+  "role": "ward_nurse",
+  "token": "tok-H-C-ward_nurse"
+ },
+ {
+  "hospital": "H-C",
+  "user_id": "H-C-ward_physician",
+  "name": "Dr Leila (cardio)",
+  "role": "ward_physician",
+  "token": "tok-H-C-ward_physician"
+ },
+ {
+  "hospital": "H-C",
+  "user_id": "H-C-lab_technician",
+  "name": "Mourad (lab tech)",
+  "role": "lab_technician",
+  "token": "tok-H-C-lab_technician"
+ },
+ {
+  "hospital": "H-C",
+  "user_id": "H-C-lab_biologist",
+  "name": "Dr Nadia (biologist)",
+  "role": "lab_biologist",
+  "token": "tok-H-C-lab_biologist"
+ },
+ {
+  "hospital": "H-C",
+  "user_id": "H-C-gateway",
+  "name": "Hospital gateway (service)",
+  "role": "gateway",
+  "token": "tok-H-C-gateway"
+ },
+ {
+  "hospital": "H-A",
+  "user_id": "H-A-lab_technician-2",
+  "name": "Imane (lab tech)",
+  "role": "lab_technician",
+  "token": "tok-H-A-lab_technician-2"
+ }
+]

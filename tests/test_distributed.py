@@ -1,0 +1,110 @@
+"""Shared-index state machine and crypto, tested without Raft or HTTP."""
+import itertools
+
+import pytest
+
+from nabd.gateway import crypto
+from nabd.gateway.state import IndexState
+
+
+@pytest.fixture
+def net():
+    keys = {o: crypto.generate_keys() for o in ["H-A", "H-B", "H-C", "LAB-X"]}
+    members = {o: {"sign_pub": k["sign_pub"], "box_pub": k["box_pub"], "voting": o != "LAB-X",
+                   "scope": {"put": ["Observation"]} if o == "LAB-X" else {}} for o, k in keys.items()}
+    return keys, {"network": "t", "members": members}
+
+
+def entry(keys, org, kind, body, role="er_physician", eid=None, _n=itertools.count()):
+    e = {"entry_id": eid or f"e{next(_n)}", "kind": kind, "org": org, "author": {"user_id": "u", "role": role},
+         "ts": "t", "body": body}
+    e["sig"] = crypto.sign(keys[org]["sign_priv"], IndexState.signing_bytes(e))
+    return e
+
+
+def put(keys, org="H-A", rid="r1", v=1, parent=None, orgs=("H-B",)):
+    return entry(keys, org, "record.put", {"record_id": rid, "version": v, "parent_version": parent, "gpid": "g1",
+                                           "resource_type": "Bundle", "content_hash": "h", "blob_id": "b",
+                                           "share_holders": ["H-A", "H-B", "H-C"], "threshold": 2,
+                                           "policy": {"orgs": list(orgs), "roles": ["er_physician"], "purposes": ["referral"]}})
+
+
+def test_same_entries_same_state_everywhere(net):
+    keys, g = net
+    entries = [put(keys), entry(keys, "H-B", "access.request", {"request_id": "q1", "record_id": "r1", "purpose": "referral"})]
+    a, b = IndexState(g), IndexState(g)
+    for e in entries:
+        a.apply(e); b.apply(e)
+    assert a.head == b.head and a.decisions == b.decisions
+
+
+def test_forged_and_replayed_entries(net):
+    keys, g = net
+    s = IndexState(g)
+    forged = put(keys); forged["org"] = "H-B"             # claims to be H-B, signed by H-A
+    assert s.apply(forged)["status"] == "rejected"
+    e = put(keys, rid="r2")
+    first = s.apply(e)
+    again = s.apply(e)                                     # retry after reconnect
+    assert again["duplicate"] and again["height"] == first["height"] and len(s.records) == 1
+
+
+def test_access_policy(net):
+    keys, g = net
+    s = IndexState(g)
+    s.apply(put(keys))
+    ok = s.apply(entry(keys, "H-B", "access.request", {"request_id": "q1", "record_id": "r1", "purpose": "referral"}))
+    wrong_org = s.apply(entry(keys, "H-C", "access.request", {"request_id": "q2", "record_id": "r1", "purpose": "referral"}))
+    wrong_role = s.apply(entry(keys, "H-B", "access.request", {"request_id": "q3", "record_id": "r1", "purpose": "referral"},
+                               role="lab_technician"))
+    glass = s.apply(entry(keys, "H-C", "access.request", {"request_id": "q4", "record_id": "r1", "purpose": "emergency"}))
+    assert [ok["status"], wrong_org["status"], wrong_role["status"], glass["status"]] == ["granted", "denied", "denied", "granted"]
+    assert s.decisions["q4"]["break_glass"]
+
+
+def test_only_owner_corrects_and_concurrent_versions_dispute(net):
+    keys, g = net
+    s = IndexState(g)
+    s.apply(put(keys))
+    assert s.apply(put(keys, org="H-B", v=2, parent=1))["status"] == "rejected"
+    assert s.apply(put(keys, v=2, parent=1))["status"] == "accepted"
+    assert s.apply(put(keys, v=3, parent=1))["status"] == "disputed"   # made against an old version
+    assert s.records["r1"]["current"] == 2
+
+
+def test_identity_conflict_is_flagged_not_merged(net):
+    keys, g = net
+    s = IndexState(g)
+    s.apply(entry(keys, "H-C", "identity.link", {"gpid": "gC", "match_keys": ["k"]}))
+    r = s.apply(entry(keys, "H-A", "identity.link", {"gpid": "gA", "match_keys": ["k"]}))
+    assert r["status"] == "disputed" and s.match_index["k"] == "gC"
+    s.apply(entry(keys, "H-B", "identity.merge", {"keep": "gC", "merge": "gA"}, role="admission_officer"))
+    assert s.resolve_gpid("gA") == "gC" and not s.disputes
+
+
+def test_learner_scope_and_enrollment(net):
+    keys, g = net
+    s = IndexState(g)
+    assert s.apply(put(keys, org="LAB-X"))["status"] == "rejected"          # Bundle not in its scope
+    new = crypto.generate_keys()
+    s.apply(entry(keys, "H-A", "member.propose", {"org": "H-D", "sign_pub": new["sign_pub"], "box_pub": new["box_pub"],
+                                                  "voting": True}))
+    assert s.members["H-D"]["status"] == "pending"                           # 1 of 3: not yet
+    s.apply(entry(keys, "H-B", "member.approve", {"org": "H-D"}))
+    assert s.members["H-D"]["status"] == "active"                            # 2 of 3: majority
+
+
+def test_shamir_threshold_and_sealing():
+    key = bytes(range(16))
+    shares = crypto.split_secret(key, 3, 2)
+    for pair in itertools.combinations(shares, 2):
+        assert crypto.combine_shares(list(pair)) == key
+    try:                                                                     # one share reveals nothing useful
+        assert crypto.combine_shares(shares[:1]) != key
+    except OverflowError:
+        pass
+    k = crypto.generate_keys()
+    assert crypto.open_sealed(k["box_priv"], crypto.seal(k["box_pub"], b"share")) == b"share"
+    dk, blob = crypto.encrypt_document(b"{}", b"r1|1")
+    with pytest.raises(Exception):
+        crypto.decrypt_document(dk, blob, b"r2|1")                           # ciphertext bound to its record

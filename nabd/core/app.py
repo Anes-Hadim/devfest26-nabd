@@ -1,0 +1,246 @@
+"""One department node (admission, ward, lab, pharmacy, surgery, radiology).
+
+Every department runs this same program with its own SQLite file, so any
+department keeps working when another department, the hospital LAN, or the
+outside world is down. Departments replicate by *pulling* each other's event
+logs (gossip): an event created in Admission reaches the Lab even if the
+Admission->Lab link is down, as long as some path exists (e.g. via the Ward).
+
+Run:  NABD_HOSPITAL=H-A NABD_DEPARTMENT=lab NABD_PORT=8103 python -m nabd.core
+"""
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+
+import httpx
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+
+from nabd.core.rules import build_event
+from nabd.core.store import Rejected, Store
+from nabd.shared.catalog import CATALOG, DEPARTMENTS, READ_SCOPES, can_read
+from nabd.shared.events import Command
+from nabd.shared.hlc import HLC
+from nabd.shared.util import normalize_name
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+@dataclass
+class Ctx:
+    hospital: str
+    department: str
+    store: Store
+    hlc: HLC
+    users: dict
+    peers: dict
+    lan_token: str
+    admin_token: str
+    match_secret: str
+    stale_after: float
+    isolated: bool = False
+    stop: threading.Event = field(default_factory=threading.Event)
+
+
+def load_ctx() -> Ctx:
+    hospital = os.environ["NABD_HOSPITAL"]
+    dept = os.environ["NABD_DEPARTMENT"]
+    if dept not in DEPARTMENTS:
+        raise SystemExit(f"unknown department {dept}")
+    topo_path = os.environ.get("NABD_TOPOLOGY", os.path.join(ROOT, "config", f"{hospital}.json"))
+    topo = json.load(open(topo_path))
+    data_dir = os.environ.get("NABD_DATA_DIR", os.path.join(ROOT, "data", hospital))
+    os.makedirs(data_dir, exist_ok=True)
+    store = Store(os.path.join(data_dir, f"{dept}.sqlite"), dept)
+    peers = {d: u for d, u in topo["departments"].items() if d != dept}
+    store.set_peers(peers)
+    users_path = os.environ.get("NABD_USERS", os.path.join(ROOT, "fixtures", "users.json"))
+    users = {u["token"]: u for u in json.load(open(users_path)) if u["hospital"] == hospital}
+    return Ctx(hospital=hospital, department=dept, store=store, hlc=HLC(f"{hospital}/{dept}", store.last_hlc()),
+               users=users, peers=peers, lan_token=os.environ.get("NABD_LAN_TOKEN", topo.get("lan_token", "lan-dev")),
+               admin_token=os.environ.get("NABD_ADMIN_TOKEN", "admin-dev"),
+               match_secret=os.environ.get("NABD_MATCH_SECRET", topo.get("match_secret", "match-dev")),
+               stale_after=float(topo.get("stale_after_seconds", 20)))
+
+
+def replication_loop(ctx: Ctx, interval: float = 1.0) -> None:
+    """Pull new events from every peer department; idempotent by event_id."""
+    client = httpx.Client(timeout=2.0, headers={"X-Nabd-Lan": ctx.lan_token})
+    while not ctx.stop.is_set():
+        if not ctx.isolated:
+            for peer in ctx.store.peers():
+                try:
+                    r = client.get(f"{peer['url']}/events", params={"after": peer["cursor"], "limit": 500})
+                    r.raise_for_status()
+                    items = r.json()["items"]
+                    for it in items:
+                        ctx.hlc.observe(it["event"]["hlc"])
+                        ctx.store.ingest(it["event"])
+                    ctx.store.peer_update(peer["dept"], cursor=items[-1]["seq"] if items else None, ok=True)
+                except Exception as e:  # peer down / isolated: keep working locally
+                    ctx.store.peer_update(peer["dept"], ok=False, error=type(e).__name__)
+            ctx.store.retry_parked()
+        ctx.stop.wait(interval)
+
+
+def create_app(ctx: Ctx | None = None, replicate: bool = True) -> FastAPI:
+    ctx = ctx or load_ctx()
+
+    @asynccontextmanager
+    async def lifespan(app):
+        t = None
+        if replicate:
+            t = threading.Thread(target=replication_loop, args=(ctx,), daemon=True)
+            t.start()
+        yield
+        ctx.stop.set()
+
+    app = FastAPI(title=f"Nabd {ctx.hospital} / {ctx.department}", lifespan=lifespan)
+    app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+    app.state.ctx = ctx
+
+    # ---------------------------------------------------------------- auth
+    def current_user(authorization: str = Header(default="")) -> dict:
+        token = authorization.removeprefix("Bearer ").strip()
+        user = ctx.users.get(token)
+        if not user:
+            raise HTTPException(401, "unknown or missing token")
+        return user
+
+    def lan_peer(x_nabd_lan: str = Header(default="")):
+        if ctx.isolated:
+            raise HTTPException(503, "department isolated (simulated network cut)")
+        if x_nabd_lan != ctx.lan_token:
+            raise HTTPException(401, "not a peer of this hospital")
+
+    def freshness(row: dict) -> dict:
+        if row["owner"] == ctx.department:
+            return {"owner": row["owner"], "authoritative": True, "stale": False}
+        peer = next((p for p in ctx.store.peers() if p["dept"] == row["owner"]), None)
+        last = peer and peer["last_ok"]
+        age = None if not last else round(time.time() - last, 1)
+        return {"owner": row["owner"], "authoritative": False, "last_heard_from_owner_s": age,
+                "stale": age is None or age > ctx.stale_after}
+
+    def view(row: dict) -> dict:
+        return {"resource": json.loads(row["data"]), "version": row["version"], "freshness": freshness(row)}
+
+    # ------------------------------------------------------------ commands
+    @app.post("/commands")
+    def command(cmd: Command, user: dict = Depends(current_user)):
+        if cmd.command_id and ctx.store.has_event(f"ev-{cmd.command_id}"):
+            return {"status": "duplicate", "event_id": f"ev-{cmd.command_id}"}  # safe retry
+        try:
+            event = build_event(cmd, user, ctx)
+            ctx.store.commit_local(event)
+        except HTTPException as e:
+            ctx.store.audit(user, f"command:{cmd.type}", str(cmd.resource.get("id", "")), f"denied:{e.status_code}")
+            raise
+        except Rejected as e:
+            ctx.store.audit(user, f"command:{cmd.type}", str(cmd.resource.get("id", "")), "rejected")
+            raise HTTPException(409, str(e))
+        res = event["resource"]
+        ctx.store.audit(user, f"command:{cmd.type}", f"{res['resourceType']}/{res['id']}", "ok")
+        return {"status": event["status"], "event_id": event["event_id"],
+                "resource": {"resourceType": res["resourceType"], "id": res["id"]}}
+
+    # --------------------------------------------------------------- reads
+    def check_read(user, rtype):
+        if not can_read(user["role"], rtype):
+            ctx.store.audit(user, "read", rtype, "denied")
+            raise HTTPException(403, f"role {user['role']} may not read {rtype}")
+
+    @app.get("/resources/{rtype}/{rid}")
+    def read_one(rtype: str, rid: str, user: dict = Depends(current_user)):
+        check_read(user, rtype)
+        row = ctx.store.get(rtype, rid)
+        if not row:
+            raise HTTPException(404, "not found (may not have replicated yet)")
+        ctx.store.audit(user, "read", f"{rtype}/{rid}", "ok")
+        return view(row)
+
+    @app.get("/resources/{rtype}")
+    def search(rtype: str, patient: str | None = None, status: str | None = None,
+               user: dict = Depends(current_user)):
+        check_read(user, rtype)
+        rows = ctx.store.search(rtype, patient, status)
+        ctx.store.audit(user, "search", f"{rtype}?patient={patient}", f"ok:{len(rows)}")
+        return {"items": [view(r) for r in rows]}
+
+    @app.get("/resources/{rtype}/{rid}/history")
+    def history(rtype: str, rid: str, user: dict = Depends(current_user)):
+        check_read(user, rtype)
+        ctx.store.audit(user, "history", f"{rtype}/{rid}", "ok")
+        return {"items": ctx.store.history(rtype, rid)}
+
+    @app.get("/patients/duplicates")
+    def duplicates(user: dict = Depends(current_user)):
+        """Candidate duplicate identities (same blinded NIN, or same name + birth date)."""
+        check_read(user, "Patient")
+        groups: dict[str, list] = {}
+        for row in ctx.store.search("Patient"):
+            p = json.loads(row["data"])
+            keys = [i["value"] for i in p.get("identifier", []) if i.get("system") == "urn:nabd:match"]
+            n = (p.get("name") or [{}])[0]
+            keys.append("name:" + normalize_name(n.get("family", "")) + normalize_name(" ".join(n.get("given", [])))
+                        + ":" + str(p.get("birthDate")))
+            for k in keys:
+                groups.setdefault(k, []).append(p["id"])
+        dups = [{"key": k[:16], "patients": sorted(set(v))} for k, v in groups.items() if len(set(v)) > 1]
+        return {"candidates": dups}
+
+    @app.get("/escrow")
+    def escrow(user: dict = Depends(current_user)):
+        check_read(user, "nabd:Pool")
+        return {"pools": ctx.store.pools(), "grants": ctx.store.grants()}
+
+    # ------------------------------------------------------ replication API
+    @app.get("/events", dependencies=[Depends(lan_peer)])
+    def events(after: int = Query(0), limit: int = Query(500, le=2000)):
+        return {"department": ctx.department, "items": ctx.store.events_after(after, limit)}
+
+    # ---------------------------------------------------- status and audit
+    @app.get("/status")
+    def status():
+        now = time.time()
+        return {
+            "hospital": ctx.hospital, "department": ctx.department, "isolated": ctx.isolated,
+            "peers": [{"dept": p["dept"], "cursor": p["cursor"], "last_error": p["last_error"],
+                       "last_ok_s_ago": None if not p["last_ok"] else round(now - p["last_ok"], 1)}
+                      for p in ctx.store.peers()],
+            "parked": len(ctx.store.parked()),
+            "held": len(ctx.store.search("Task", status="requested")),
+        }
+
+    @app.get("/parked")
+    def parked(user: dict = Depends(current_user)):
+        return {"items": ctx.store.parked()}
+
+    @app.get("/audit")
+    def audit(user: dict = Depends(current_user), limit: int = 200):
+        return {"items": ctx.store.audit_rows(limit), "verify": ctx.store.audit_verify()}
+
+    @app.get("/catalog")
+    def catalog():
+        """The operation catalog, so UIs can build forms and buttons per role."""
+        return {"departments": DEPARTMENTS,
+                "operations": [{"type": s.type, "resource": s.resource, "op": s.op, "safety": s.safety,
+                                "roles": sorted(s.roles), "description": s.description} for s in CATALOG.values()],
+                "read_scopes": {k: sorted(v) for k, v in READ_SCOPES.items()}}
+
+    # ------------------------------------------- demo: simulate a cable cut
+    @app.post("/admin/network")
+    def network(payload: dict, x_nabd_admin: str = Header(default="")):
+        if x_nabd_admin != ctx.admin_token:
+            raise HTTPException(401, "admin token required")
+        ctx.isolated = bool(payload.get("isolated"))
+        ctx.store.audit({"user_id": "admin", "role": "admin"}, "network", ctx.department,
+                        "isolated" if ctx.isolated else "reconnected")
+        return {"isolated": ctx.isolated}
+
+    return app
