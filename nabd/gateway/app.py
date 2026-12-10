@@ -68,7 +68,9 @@ def create_app(gw: Gateway | None = None) -> FastAPI:
     # -------------------------------------------------------- staff API
     @app.post("/publish")
     def publish(payload: dict, u: dict = Depends(user)):
-        """Share a FHIR resource/Bundle directly (the bridge does this for referrals)."""
+        """Share a FHIR resource/Bundle directly (the bridge does this for referrals).
+        `summary` is stored in the shared index in clear: keep it a neutral label
+        (e.g. "Discharge prescription"), never clinical detail."""
         if u["role"] not in ("er_physician", "ward_physician", "surgeon", "lab_biologist", "radiologist", "gateway"):
             raise HTTPException(403, "role may not publish")
         author = {"user_id": u["user_id"], "role": u["role"]}
@@ -167,9 +169,37 @@ def create_app(gw: Gateway | None = None) -> FastAPI:
         """A clinic/lab/pharmacy (non-voting) submits an entry it signed itself.
         Any hospital gateway accepts it, so no hospital is a single entry point."""
         try:
+            gw.check_learner_entry(entry)
             return gw.ledger.propose(entry)
+        except PermissionError as e:
+            raise HTTPException(403, str(e))
         except NoQuorum:
             raise HTTPException(503, "no quorum, retry later")
+
+    @app.post("/learner/access")
+    def learner_access(entry: dict):
+        """Signed access.request from a secondary participant; same policy, same audit."""
+        try:
+            return gw.learner_access(entry)
+        except PermissionError as e:
+            raise HTTPException(403, str(e))
+        except NoQuorum:
+            raise HTTPException(503, "no quorum, retry later")
+
+    # ------------------------------------------------ incoming referrals
+    @app.post("/referrals/{record_id}/accept")
+    def accept_referral(record_id: str, authorization: str = Header(default=""), u: dict = Depends(user)):
+        """Admissions desk of the receiving hospital takes the patient in."""
+        if u["role"] != "admission_officer":
+            raise HTTPException(403, "only admission officers accept incoming referrals")
+        if record_id not in gw.state.records:
+            raise HTTPException(404, "unknown record")
+        try:
+            return gw.accept_referral(record_id, u, authorization.removeprefix("Bearer ").strip())
+        except NoQuorum:
+            raise HTTPException(503, "cannot reach a majority of hospitals: retry when connected")
+        except LookupError as e:
+            raise HTTPException(409, str(e))
 
     # ------------------------------------------------- peer-to-peer API
     @app.post("/peer/blobs")

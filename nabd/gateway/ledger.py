@@ -12,7 +12,7 @@ entries (they are signed by their proposer) and every node re-checks them.
 """
 from __future__ import annotations
 
-import threading
+import os
 
 from pysyncobj import SyncObj, SyncObjConf, replicated
 from pysyncobj.syncobj import SyncObjException
@@ -25,19 +25,31 @@ class NoQuorum(Exception):
 
 
 class IndexLedger(SyncObj):
-    def __init__(self, self_addr: str, partners: list[str], genesis: dict, data_prefix: str):
-        # Attributes set BEFORE SyncObj.__init__ are what PySyncObj snapshots.
+    def __init__(self, self_addr: str, partners: list[str], genesis: dict, data_prefix: str,
+                 compaction_entries: int = 5000):
+        # The state must exist before SyncObj.__init__ (the journal is replayed
+        # during it). PySyncObj snapshots only attributes it did not see at
+        # init, so `state` is re-enabled for snapshots just after (see below).
         self.state = IndexState(genesis)
         conf = SyncObjConf(
             fullDumpFile=f"{data_prefix}.dump",   # snapshot, so a restarted hospital catches up fast
             journalFile=f"{data_prefix}.journal",  # committed log survives power loss
             dynamicMembershipChange=False,
             commandsWaitLeader=True,
+            logCompactionMinEntries=compaction_entries,   # snapshot + trim the journal past this size
+            useFork=False,   # forking a multi-threaded process can deadlock (macOS); the state is small
             connectionTimeout=3.0,
             raftMinTimeout=0.6, raftMaxTimeout=1.2,   # fast failover for LAN/WAN demo
+            # Raft traffic between hospitals is encrypted and authenticated with a
+            # cluster secret: a machine without it can neither read the index
+            # metadata on the wire nor join the cluster. Change it per deployment.
+            password=os.environ.get("NABD_RAFT_SECRET", "nabd-raft-dev"),
         )
         super().__init__(self_addr, partners, conf)
-        self._read_lock = threading.Lock()
+        # Make the snapshot carry the index state (and nothing unpicklable).
+        # Without this, snapshots either fail or silently omit the state, and a
+        # hospital restarting after log compaction would rebuild a wrong index.
+        self._SyncObj__properies.discard("state")
 
     @replicated
     def _apply_entry(self, entry: dict) -> dict:

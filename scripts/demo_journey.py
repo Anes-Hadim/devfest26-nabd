@@ -1,7 +1,10 @@
 """Reproducible end-to-end skeleton demo (synthetic patients only).
 
-    python scripts/nabd.py reset && python scripts/nabd.py start
-    python scripts/demo_journey.py
+    python scripts/nabd.py demo        # = reset + start + this script
+
+Every failure scenario appends a measurement to data/metrics.jsonl and the run
+ends with data/recovery-report.md (failure simulated, what stayed available,
+what was held, how long recovery took), as the challenge brief requires.
 
 Journey: a 64-year-old with chest pain arrives at CHU A's emergency; troponin
 is ordered and validated; he is referred to CHU B for cardiac surgery with the
@@ -16,6 +19,9 @@ import time
 
 import httpx
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from nabd.learner.client import LearnerClient, Refused  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 A = {d: f"http://127.0.0.1:{8101 + i}" for i, d in enumerate(["admission", "ward", "lab", "pharmacy", "surgery", "radiology"])}
 B = {"admission": "http://127.0.0.1:8111"}
@@ -24,6 +30,21 @@ GW = {"H-A": "http://127.0.0.1:8201", "H-B": "http://127.0.0.1:8202", "H-C": "ht
 http = httpx.Client(timeout=15)
 OK = "\033[32m✔\033[0m"
 NO = "\033[31m✘\033[0m"
+
+
+METRICS = os.path.join(ROOT, "data", "metrics.jsonl")
+RUN = time.strftime("%Y-%m-%dT%H:%M:%S")
+measured = []
+
+
+def metric(scenario, failure, available, held, recovery_s, **extra):
+    """One row of the recovery report (also appended to data/metrics.jsonl)."""
+    row = {"run": RUN, "scenario": scenario, "failure": failure, "available": available, "held": held,
+           "recovery_s": round(recovery_s, 2), **extra}
+    measured.append(row)
+    os.makedirs(os.path.dirname(METRICS), exist_ok=True)
+    with open(METRICS, "a") as f:
+        f.write(json.dumps(row) + "\n")
 
 
 def tok(h, role):
@@ -126,6 +147,11 @@ counts = {d: event_count(u) for d, u in A.items()}
 print(f"  {OK} ward caught up in {dt:.1f}s (outage lasted {t_re - t_cut:.1f}s); event logs per department: {counts}")
 parked = {d: http.get(f"{u}/status").json()["parked"] for d, u in A.items()}
 print(f"  {OK} parked events everywhere: {parked}")
+metric("department-outage", "ward + pharmacy cut from CHU A's LAN",
+       "ER registration, bed from ER's reserved quota, lab order, result entry + biologist validation, handover",
+       "ward bed outside ER quota refused (409); ward/pharmacy saw new events only after reconnect",
+       dt, outage_s=round(t_re - t_cut, 2), duplicates=len(set(counts.values())) - 1,
+       parked=sum(parked.values()))
 cmd(A["ward"], "H-A", "ward_nurse", "medication.administered",
     {"subject": ref("Patient", pid), "medicationCodeableConcept": {"text": "Aspirin 100 mg"}, "status": "completed"},
     {"grant_id": grant, "quantity": 1})
@@ -139,15 +165,30 @@ done, dt = wait(lambda: (t := http.get(f"{A['admission']}/resources/Task/{task}"
                                        ).json()["resource"])["status"] == "completed" and t)
 record = done["output"][0]["valueString"]
 print(f"  {OK} referral committed by peer majority in {dt:.1f}s -> shared record {record}")
+metric("normal-consensus", "none (normal operation)", "referral A->B committed by 2 of 3 hospitals",
+       "nothing", dt, note="time from click to majority commit")
 
-step("5. CHU B admissions opens the referral")
-inbox = http.get(f"{GW['H-B']}/index/inbox", headers=tok("H-B", "admission_officer")).json()["items"]
-print(f"  {OK} B's inbox: {[(i['record_id'][-8:], i['summary']) for i in inbox]}")
-r = http.post(f"{GW['H-B']}/access", headers=tok("H-B", "admission_officer"),
-              json={"record_id": record, "purpose": "referral"}).json()
+step("5. CHU B admissions accepts the referral: patient + planned admission created at B")
+def b_inbox():
+    items = http.get(f"{GW['H-B']}/index/inbox", headers=tok("H-B", "admission_officer")).json()["items"]
+    return items if any(i["record_id"] == record for i in items) else None
+inbox, _ = wait(b_inbox, timeout=10)   # B applies the commit a few ms after the leader
+print(f"  {OK} B's inbox: {[(i['record_id'][-8:], i['summary']) for i in inbox]} (index label only: no clinical text)")
+acc = http.post(f"{GW['H-B']}/referrals/{record}/accept", headers=tok("H-B", "admission_officer")).json()
+print(f"  {OK} accepted via key shares from {acc['key_shares_from']}: B patient {acc['local_patient']}, "
+      f"planned encounter {acc['encounter']}")
+print(f"     minimum necessary: hidden from the admission officer's view: {acc['withheld_for_role']}")
+again = http.post(f"{GW['H-B']}/referrals/{record}/accept", headers=tok("H-B", "admission_officer")).json()
+print(f"  {OK if again['encounter'] == acc['encounter'] else NO} accepting twice -> {again['status']} (no duplicate patient)")
+benc = http.get(f"{B['admission']}/resources/Encounter/{acc['encounter']}", headers=tok("H-B", "admission_officer")).json()
+print(f"  {OK} B's admission desk shows: {benc['resource']['status']} admission, from "
+      f"{benc['resource']['hospitalization']['origin']['display']}: {benc['resource']['reasonCode'][0]['text']}")
+r = http.post(f"{GW['H-B']}/access", headers=tok("H-B", "er_physician"),
+              json={"record_id": record, "purpose": "treatment"}).json()
 kinds = [e["resource"]["resourceType"] for e in r["document"]["entry"]]
-print(f"  {OK} readable={r['readable']} via key shares from {r['key_shares_from']} in {r['elapsed_ms']} ms: {kinds}")
+print(f"  {OK} B's physician reads the full referral in {r['elapsed_ms']} ms: {kinds}")
 print(f"     shared Patient identifiers (no raw NIN): {r['document']['entry'][0]['resource']['identifier'][0]['system']}")
+gpid = next(i["gpid"] for i in inbox if i["record_id"] == record)
 
 step("6. Unauthorized requests are denied — and audited in the shared index")
 r = http.post(f"{GW['H-C']}/access", headers=tok("H-C", "er_physician"), json={"record_id": record, "purpose": "treatment"}).json()
@@ -157,14 +198,54 @@ print(f"  {OK if not r['granted'] else NO} H-B lab technician (role): {r['reason
 r = http.post(f"{GW['H-C']}/access", headers=tok("H-C", "er_physician"), json={"record_id": record, "purpose": "emergency"}).json()
 print(f"  {OK} H-C ER physician, purpose=emergency: break-glass={r.get('break_glass')} (allowed, flagged for review)")
 
-step("7. CHU A crashes — CHU B still reads A's record (2 of 3 key shares)")
+step("7. Secondary participants: a pharmacy enrolled by majority vote, limited to its work")
+hosp = dict(GW)
+subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "enroll.py"), "keys", "PH-Y"], check=True,
+               stdout=subprocess.DEVNULL)
+ph = LearnerClient.from_files("PH-Y", hosp)
+try:
+    ph.read(record, "dispensing", "pharmacist", "PH-Y-pharmacist")
+    print(f"  {NO} unenrolled pharmacy was let in")
+except Refused as e:
+    print(f"  {OK} before enrollment, PH-Y is refused at the door: {e}")
+ADM = {"X-Nabd-Admin": "admin-dev"}
+keys_pub = json.load(open(os.path.join(ROOT, "data", "keys", "PH-Y.json")))
+v1 = http.post(f"{GW['H-A']}/members/propose", headers=ADM, json={
+    "org": "PH-Y", "name": "Pharmacie Y (synthetic, community pharmacy)", "voting": False,
+    "scope": {"put": ["MedicationDispense"]}, "sign_pub": keys_pub["sign_pub"], "box_pub": keys_pub["box_pub"]}).json()
+print(f"  {OK} CHU A proposes PH-Y: {v1['reason']}")
+v2 = http.post(f"{GW['H-B']}/members/approve", headers=ADM, json={"org": "PH-Y"}).json()
+print(f"  {OK} CHU B approves: {v2['reason']}")
+rx = http.post(f"{GW['H-A']}/publish", headers=tok("H-A", "er_physician"), json={
+    "gpid": gpid, "summary": "Discharge prescription",
+    "policy": {"orgs": ["PH-Y"], "roles": ["pharmacist"], "purposes": ["dispensing"]},
+    "document": {"resourceType": "Bundle", "type": "collection", "entry": [{"resource": {
+        "resourceType": "MedicationRequest", "status": "active", "intent": "order",
+        "medicationCodeableConcept": {"text": "Aspirin 100 mg"}, "dosageInstruction": [{"text": "1 tablet daily"}]}}]}}).json()
+wait(lambda: all(http.get(f"{u}/status").json()["height"] >= rx["height"] for u in GW.values()), timeout=10)
+r = ph.read(rx["record_id"], "dispensing", "pharmacist", "PH-Y-pharmacist")
+print(f"  {OK if r.get('readable') else NO} PH-Y reads the prescription shared with it (via {r['via']}, key shares from "
+      f"{r.get('key_shares_from')}, {r.get('elapsed_ms')} ms): "
+      f"{r['document']['entry'][0]['resource']['medicationCodeableConcept']['text']}")
+r = ph.read(record, "dispensing", "pharmacist", "PH-Y-pharmacist")
+print(f"  {OK if not r['granted'] else NO} PH-Y asks for the cardiology referral + lab result: {r['reason']} "
+      f"(audit height {r['audit_height']})")
+lab = LearnerClient.from_files("LAB-X", hosp)
+r = lab.submit("record.put", {"record_id": "LAB-X-rec-test", "version": 1, "gpid": gpid,
+                              "resource_type": "Encounter", "summary": "out of scope"}, "lab_biologist", "LAB-X-bio")
+print(f"  {OK if r['status'] == 'rejected' else NO} independent lab LAB-X tries to publish an Encounter: {r['reason']}")
+
+step("8. CHU A crashes — CHU B still reads A's record (2 of 3 key shares)")
 nabd("kill", "gw:H-A")
 r, dt = wait(lambda: (x := http.post(f"{GW['H-B']}/access", headers=tok("H-B", "er_physician"),
                                      json={"record_id": record, "purpose": "treatment"}).json()).get("readable") and x, timeout=40)
 print(f"  {OK} readable with A down, shares from {r['key_shares_from']} (re-election + read: {dt:.1f}s)")
+metric("hospital-crash", "CHU A's gateway killed (origin of the record)",
+       "B reads A's referral with key shares from B + C; consensus continues with 2 of 3",
+       "nothing shared needed A", dt, key_shares_from=r["key_shares_from"])
 nabd("start", "gw:H-A")
 
-step("8. CHU A isolated from the network: local work continues, shared updates queue")
+step("9. CHU A isolated from the network: local work continues, shared updates queue")
 wait(lambda: http.get(f"{GW['H-A']}/status").json()["quorum"])
 t_iso = time.time()
 nabd("isolate", "gw:H-A")
@@ -186,16 +267,22 @@ wait(lambda: http.get(f"{C['admission']}/resources/Task/{task3}", headers=tok("H
                       ).json()["resource"]["status"] == "completed")
 print(f"  {OK} C's referral committed while A is away")
 
-step("9. Reconnect CHU A — reconcile queued changes, flag the disputed identity")
+step("10. Reconnect CHU A — reconcile queued changes, flag the disputed identity")
 t_back = time.time()
 nabd("reconnect", "gw:H-A")
 _, dt = wait(lambda: http.get(f"{GW['H-A']}/status").json()["outbox_pending"] == 0 and
              http.get(f"{A['admission']}/resources/Task/{task2}", headers=tok("H-A", "admission_officer")
                       ).json()["resource"]["status"] == "completed", timeout=40)
 print(f"  {OK} outbox drained {dt:.1f}s after reconnect (isolation lasted {t_back - t_iso:.1f}s)")
+iso_dt, iso_len = dt, t_back - t_iso
 disputes = http.get(f"{GW['H-B']}/index/disputes", headers=tok("H-B", "admission_officer")).json()["items"]
 ident = [d for d in disputes if d["type"] == "identity"]
 print(f"  {OK} disputed identity flagged for a human (never auto-merged): {ident}")
+metric("hospital-isolation", "CHU A cut from all peer hospitals (WAN down)",
+       "all of CHU A's departments: registration, referral recorded as held",
+       f"identity link + referral publication queued in A's outbox ({st['outbox_pending']} jobs); "
+       "same patient registered at C flagged for a human", iso_dt, isolation_s=round(iso_len, 2),
+       disputes=len(ident))
 keep, merge = ident[0]["gpids"]
 print("  " + json.dumps(http.post(f"{GW['H-B']}/identity/merge", headers=tok("H-B", "admission_officer"),
                                   json={"keep": keep, "merge": merge}).json()))
@@ -204,7 +291,7 @@ time.sleep(1)
 pat = http.get(f"{GW['H-A']}/index/patients/{merge}", headers=tok("H-A", "admission_officer")).json()
 print(f"  {OK} after merge, one patient {pat['gpid']} with records from {[r['origin'] for r in pat['records']]}")
 
-step("10. Audit and agreement")
+step("11. Audit and agreement")
 def agree():
     hs = {h: http.get(f"{u}/status").json() for h, u in GW.items()}
     return hs if len({(s["height"], s["head"]) for s in hs.values()}) == 1 else None
@@ -216,4 +303,10 @@ print(f"  {OK if v['ok'] else NO} admission audit chain intact: {v['checked']} e
 log = http.get(f"{GW['H-B']}/index/log", params={"limit": 6}, headers=tok("H-B", "admission_officer")).json()["items"]
 for e in log:
     print(f"     #{e['height']:<3} {e['org']:5s} {e['kind']:15s} {e['status']:9s} {e.get('reason') or ''}")
+report = ["# Recovery report (generated by scripts/demo_journey.py)", "", f"Run: {RUN}", "",
+          "| Scenario | Failure simulated | What stayed available | What was held | Recovery |",
+          "|---|---|---|---|---|"]
+report += [f"| {m['scenario']} | {m['failure']} | {m['available']} | {m['held']} | {m['recovery_s']} s |" for m in measured]
+open(os.path.join(ROOT, "data", "recovery-report.md"), "w").write("\n".join(report) + "\n")
+print(f"\n  measurements appended to data/metrics.jsonl; table in data/recovery-report.md")
 print("\nDemo complete.")

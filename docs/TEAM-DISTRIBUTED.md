@@ -51,15 +51,15 @@ This part covers the **25% criterion**: *"how independent hospitals reach consen
 ## 4. What to add next (ordered by judging impact)
 
 **Must have before the demo**
-1. **Receiving-side import.** When CHU B's admissions officer opens a referral, create a local `Patient` and `Encounter` in B's admission department from the Bundle (keep `meta.source` = origin). This closes the end-to-end journey the brief suggests ("through the receiving hospital's admissions desk").
+1. ✅ DONE (`POST /referrals/{id}/accept`, `Gateway.accept_referral`). **Receiving-side import.** When CHU B's admissions officer opens a referral, create a local `Patient` and `Encounter` in B's admission department from the Bundle (keep `meta.source` = origin). This closes the end-to-end journey the brief suggests ("through the receiving hospital's admissions desk").
 2. **Docker Compose with real partitions.** One container per department and gateway, with failures done by `docker network disconnect`. Keep `nabd.py` as the no-Docker fallback (it works on the team's Macs).
-3. **Recovery timings written to a file** (`data/metrics.jsonl`). The brief requires you to "document … how long recovery took".
+3. ✅ DONE (`metric()` in demo_journey.py). **Recovery timings written to a file** (`data/metrics.jsonl`). The brief requires you to "document … how long recovery took".
 4. **Backups:** stop a gateway, copy `data/<org>/gateway/`, then restore it and show catch-up.
 
 **Strong extras**
 
 5. **Corrections flow.** The lab amends a result; the core emits a share-update request, and the gateway publishes v2 with `parent_version=1`. Show that a stale correction ends up `disputed`.
-6. **Learner client.** A small script where LAB-X signs a `record.put` and posts it to *any* hospital's `/learner/entries` (no single entry point).
+6. ✅ DONE (`nabd/learner/client.py`, `scripts/enroll.py`, demo step 7). **Learner client.** A small script where LAB-X signs a `record.put` and posts it to *any* hospital's `/learner/entries` (no single entry point).
 7. **mTLS between gateways**, using the keys already in genesis.
 8. **Key rotation and match-secret rotation.** Document them at least, as residual risk.
 9. **Re-sharing** when a member joins or leaves (new Shamir split), and turning on dynamic Raft membership (PySyncObj supports `addNodeToCluster`) for newly voting members.
@@ -77,6 +77,9 @@ This part covers the **25% criterion**: *"how independent hospitals reach consen
 ## 6. Known limits (say them before the judges do)
 
 - Raft tolerates crashes, not a malicious hospital (signatures make tampering detectable, not impossible).
+- Raft traffic is encrypted with one cluster secret (`NABD_RAFT_SECRET`) shared by all hospitals; it must be changed at installation and rotated if a site leaks it.
 - The network-wide match secret is shared by all members; leaking it would let someone test whether a known NIN is in the network. It needs a rotation procedure.
 - With 3 hospitals, losing 2 stops new agreement. Local work and local reads continue, and new shared reads wait. That is the deliberate safety choice: no authorization is ever confirmed without a majority.
 - `genesis.json` membership changes are recorded in the index, but Raft voters are static in this skeleton.
+- A secondary participant states its staff member's role itself (signed by the organization's key). The network trusts the organization, not the individual pharmacist. A pilot would give each participant per-user keys or attach the role to its enrollment scope.
+- The index stores a short label per record in clear text (`summary`). The bridge writes a neutral label ("Referral from H-A to H-B") and keeps the clinical reason inside the encrypted bundle. Anyone calling `/publish` directly must do the same.
