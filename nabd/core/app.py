@@ -44,6 +44,14 @@ class Ctx:
     match_secret: str
     stale_after: float
     isolated: bool = False
+    # Rebuild mode: a department that starts with an empty database (new PC, or
+    # its file was destroyed) refuses commands until it has copied everything
+    # from every other department. Otherwise it could, e.g., define the "beds"
+    # pool a second time before the original definition arrives.
+    recovering: bool = False
+    caught_up: set = field(default_factory=set)
+    started_at: float = field(default_factory=time.time)
+    recovered_in_s: float | None = None
     stop: threading.Event = field(default_factory=threading.Event)
 
 
@@ -65,7 +73,18 @@ def load_ctx() -> Ctx:
                users=users, peers=peers, lan_token=os.environ.get("NABD_LAN_TOKEN", topo.get("lan_token", "lan-dev")),
                admin_token=os.environ.get("NABD_ADMIN_TOKEN", "admin-dev"),
                match_secret=os.environ.get("NABD_MATCH_SECRET", topo.get("match_secret", "match-dev")),
-               stale_after=float(topo.get("stale_after_seconds", 20)))
+               stale_after=float(topo.get("stale_after_seconds", 20)),
+               recovering=store.is_empty() and bool(peers))
+
+
+PULL_LIMIT = 500
+
+
+def finish_recovery(ctx: Ctx, forced: bool = False) -> None:
+    ctx.recovering = False
+    ctx.recovered_in_s = round(time.time() - ctx.started_at, 2)
+    ctx.store.audit({"user_id": "system", "role": "system"}, "recovery", ctx.department,
+                    f"{'forced' if forced else 'complete'}: {ctx.store.event_count()} events in {ctx.recovered_in_s}s")
 
 
 def replication_loop(ctx: Ctx, interval: float = 1.0) -> None:
@@ -75,16 +94,20 @@ def replication_loop(ctx: Ctx, interval: float = 1.0) -> None:
         if not ctx.isolated:
             for peer in ctx.store.peers():
                 try:
-                    r = client.get(f"{peer['url']}/events", params={"after": peer["cursor"], "limit": 500})
+                    r = client.get(f"{peer['url']}/events", params={"after": peer["cursor"], "limit": PULL_LIMIT})
                     r.raise_for_status()
                     items = r.json()["items"]
                     for it in items:
                         ctx.hlc.observe(it["event"]["hlc"])
                         ctx.store.ingest(it["event"])
                     ctx.store.peer_update(peer["dept"], cursor=items[-1]["seq"] if items else None, ok=True)
+                    if len(items) < PULL_LIMIT:  # we have everything this peer has
+                        ctx.caught_up.add(peer["dept"])
                 except Exception as e:  # peer down / isolated: keep working locally
                     ctx.store.peer_update(peer["dept"], ok=False, error=type(e).__name__)
             ctx.store.retry_parked()
+            if ctx.recovering and ctx.caught_up >= set(ctx.peers):
+                finish_recovery(ctx)
         ctx.stop.wait(interval)
 
 
@@ -135,6 +158,11 @@ def create_app(ctx: Ctx | None = None, replicate: bool = True) -> FastAPI:
     def command(cmd: Command, user: dict = Depends(current_user)):
         if cmd.command_id and ctx.store.has_event(f"ev-{cmd.command_id}"):
             return {"status": "duplicate", "event_id": f"ev-{cmd.command_id}"}  # safe retry
+        if ctx.recovering:
+            ctx.store.audit(user, f"command:{cmd.type}", str(cmd.resource.get("id", "")), "denied:recovering")
+            waiting = sorted(set(ctx.peers) - ctx.caught_up)
+            raise HTTPException(503, f"this department is rebuilding its data from the others; "
+                                     f"still waiting for: {', '.join(waiting)}")
         try:
             event = build_event(cmd, user, ctx)
             ctx.store.commit_local(event)
@@ -210,6 +238,9 @@ def create_app(ctx: Ctx | None = None, replicate: bool = True) -> FastAPI:
         now = time.time()
         return {
             "hospital": ctx.hospital, "department": ctx.department, "isolated": ctx.isolated,
+            "recovering": ctx.recovering, "recovered_in_s": ctx.recovered_in_s,
+            "waiting_for": sorted(set(ctx.peers) - ctx.caught_up) if ctx.recovering else [],
+            "events": ctx.store.event_count(), "fingerprint": ctx.store.fingerprint(),
             "peers": [{"dept": p["dept"], "cursor": p["cursor"], "last_error": p["last_error"],
                        "last_ok_s_ago": None if not p["last_ok"] else round(now - p["last_ok"], 1)}
                       for p in ctx.store.peers()],
@@ -242,5 +273,15 @@ def create_app(ctx: Ctx | None = None, replicate: bool = True) -> FastAPI:
         ctx.store.audit({"user_id": "admin", "role": "admin"}, "network", ctx.department,
                         "isolated" if ctx.isolated else "reconnected")
         return {"isolated": ctx.isolated}
+
+    @app.post("/admin/recovery")
+    def force_recovery(x_nabd_admin: str = Header(default="")):
+        """Leave rebuild mode without waiting for every peer (e.g. another PC is
+        also dead). A human decision: whatever only that PC held is still missing."""
+        if x_nabd_admin != ctx.admin_token:
+            raise HTTPException(401, "admin token required")
+        if ctx.recovering:
+            finish_recovery(ctx, forced=True)
+        return {"recovering": ctx.recovering, "events": ctx.store.event_count()}
 
     return app
