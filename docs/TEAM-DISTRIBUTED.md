@@ -77,6 +77,7 @@ This part covers the **25% criterion**: *"how independent hospitals reach consen
 ## 6. Known limits (say them before the judges do)
 
 - Raft tolerates crashes, not a malicious hospital (signatures make tampering detectable, not impossible).
+- Raft traffic is encrypted with one cluster secret (`NABD_RAFT_SECRET`) shared by all hospitals; it must be changed at installation and rotated if a site leaks it.
 - The network-wide match secret is shared by all members; leaking it would let someone test whether a known NIN is in the network. It needs a rotation procedure.
 - With 3 hospitals, losing 2 stops new agreement. Local work and local reads continue, and new shared reads wait. That is the deliberate safety choice: no authorization is ever confirmed without a majority.
 - `genesis.json` membership changes are recorded in the index, but Raft voters are static in this skeleton.

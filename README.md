@@ -66,6 +66,45 @@ python scripts/enroll.py status                        # members and their statu
 
 **A new voting hospital.** Each hospital runs `scripts/genesis.py` on its own machine, so private keys never leave it. The founding hospitals then exchange public keys and agree on the combined `config/genesis.json`. To add a hospital later, the hospitals vote with `member.propose` / `member.approve`, then restart their Raft nodes with the new partner list, one at a time. That is a planned maintenance operation. The prototype runs PySyncObj with dynamic membership change switched off.
 
+## Backup and restore
+
+```bash
+python scripts/backup.py backup H-A                        # consistent copy of every database of hospital A, while it runs
+python scripts/backup.py verify backups/H-A-<time>          # checksums against the manifest
+python scripts/nabd.py stop H-A
+python scripts/backup.py restore H-A backups/H-A-<time>     # refuses if A is running or the backup was altered
+python scripts/nabd.py start H-A                            # the shared log is copied back from B and C
+python scripts/backup.py drill H-A                          # all of the above, with A's disk deleted, timed
+```
+
+- **Included:** each department's database and the gateway's database (encrypted copies, this hospital's key pieces, the outbox).
+- **Not included, on purpose:**
+  - the shared log, which every other hospital holds and copies back on restart;
+  - private keys, which go on a separate offline medium.
+- **Drill result on a laptop:** the hospital is back in service 2 to 6 s after its disk was deleted. It has caught up to its peers' shared-log height, including entries written while it was down, and every department has the same number of events as at backup time.
+- **Rules for a pilot:**
+  - back up every hour to an encrypted disk;
+  - restore one hospital at a time, while the others hold a majority;
+  - the recovery point is the backup interval.
+
+## Troubleshooting
+
+| Symptom | Likely cause | What to do |
+|---|---|---|
+| Demo fails at step 0 with `409 pool exists` | Data left by an earlier run | `python scripts/nabd.py demo` (it resets first) or `nabd.py reset` |
+| A service shows `stopped` in `nabd.py status` | Crashed or port taken | Read `data/logs/<service>.log`; `lsof -i :<port>`; `nabd.py start <service>` |
+| `/access` answers 503 "cannot reach a majority" | Fewer than 2 of 3 hospitals reachable | Expected: no shared read without a confirmed authorisation. Local work continues; reconnect or restart a gateway |
+| `outbox_pending` stays above 0 in `/status` | Hospital isolated, or peers down | `nabd.py reconnect gw:H-A`; the outbox drains with the same ids, so there are no duplicates |
+| A gateway never becomes leader or follower | Different `NABD_RAFT_SECRET` or a different `genesis.json` on that node | Every hospital needs the same secret and the same genesis file |
+| A department shows `stale: true` on a record | Its owning department is unreachable | Expected: the copy is labelled with its age; it refreshes when the owner is back |
+| Two patients flagged in `/index/disputes` | Same person registered at two sites while cut off | An admission officer checks and merges with `/identity/merge`; it is never automatic |
+| Restore refused: "is running" | The hospital is still up | `nabd.py stop H-A` first |
+| Restore refused: "corrupted or modified" | The backup does not match its manifest | Use an older backup; investigate the storage |
+
+## Security
+
+The privacy and security audit is in [docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md). For every component and data flow it gives the data touched, who can access it, the main risks, the controls, how each control was tested, and the remaining risk.
+
 ## Repository layout
 
 ```
@@ -75,7 +114,7 @@ nabd/shared/hlc.py       hybrid logical clock
 nabd/core/               department node: store (log + projection + escrow), rules, HTTP API
 nabd/gateway/            peer gateway: state (index state machine), ledger (Raft), crypto, node, HTTP API
 nabd/learner/            light client for clinics / labs / pharmacies (non-voting, no key shares)
-scripts/                 genesis.py (keys + network), enroll.py (vote in a participant), nabd.py (process control), demo_journey.py
+scripts/                 genesis.py (keys + network), enroll.py (vote in a participant), backup.py (backup, restore, drill), nabd.py (process control), demo_journey.py
 config/                  hospital topologies + genesis.json (public keys)
 fixtures/users.json      synthetic staff accounts (one per role)
 tests/                   unit tests, no network needed
@@ -90,7 +129,8 @@ tests/                   unit tests, no network needed
 | Secondary participants (enrollment by vote, scoped access) + receiving-side referral import + recovery metrics | ✅ in the demo |
 | Staff UI (FR/AR) + mission-control dashboard | ⏳ team C/D |
 | Privacy & security audit, solution document, video | ⏳ |
-| Docker Compose deployment, backup/restore scripts | ⏳ |
+| Backup/restore with drill, troubleshooting, security audit (peer network part) | ✅ |
+| Docker Compose deployment | ⏳ optional |
 
 ## Credits and license
 

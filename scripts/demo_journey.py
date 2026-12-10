@@ -169,7 +169,10 @@ metric("normal-consensus", "none (normal operation)", "referral A->B committed b
        "nothing", dt, note="time from click to majority commit")
 
 step("5. CHU B admissions accepts the referral: patient + planned admission created at B")
-inbox = http.get(f"{GW['H-B']}/index/inbox", headers=tok("H-B", "admission_officer")).json()["items"]
+def b_inbox():
+    items = http.get(f"{GW['H-B']}/index/inbox", headers=tok("H-B", "admission_officer")).json()["items"]
+    return items if any(i["record_id"] == record for i in items) else None
+inbox, _ = wait(b_inbox, timeout=10)   # B applies the commit a few ms after the leader
 print(f"  {OK} B's inbox: {[(i['record_id'][-8:], i['summary']) for i in inbox]} (index label only: no clinical text)")
 acc = http.post(f"{GW['H-B']}/referrals/{record}/accept", headers=tok("H-B", "admission_officer")).json()
 print(f"  {OK} accepted via key shares from {acc['key_shares_from']}: B patient {acc['local_patient']}, "
