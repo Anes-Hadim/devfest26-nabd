@@ -44,6 +44,7 @@ API docs for any running node are at `http://127.0.0.1:<port>/docs`. Ports: H-A 
 | `nabd.py isolate gw:H-A` / `reconnect gw:H-A` | hospital A cut from the other hospitals (keeps working locally) |
 | `nabd.py kill gw:H-A` / `start gw:H-A` | hospital A's gateway crashes / restarts |
 | `nabd.py cut <svc>` / `restore <svc>` | a machine freezes (SIGSTOP / SIGCONT) |
+| `nabd.py rebuild H-A/ward` | a department PC is destroyed: its database is moved away, it restarts empty and copies everything back from the other departments (prints the time taken and the matching fingerprint) |
 
 ## Recovery measurements
 
