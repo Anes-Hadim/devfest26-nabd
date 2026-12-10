@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nabd problem research</title>
+<meta name="claude:search" content="Problem research for a hospital resilience project: a problem statement, a problem tree, a map of where an inter-hospital referral stops, a comparison of existing approaches and what is new. Styled like ECG paper with a red trace that flatlines where the handoff breaks. Also: problem scoping, existing solutions matrix, impact model, hackathon research brief.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;700&family=IBM+Plex+Sans+Arabic:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a research brief the team reads tonight and rewrites in its own words
+   IDEA ECG paper: the referral is a pulse that flatlines where the handoff breaks
+   PICTURE the patient journey as a trace across stations, red flat segments where work stops
+   COLOUR white ground, near-black ink, ECG red accent, pale ECG-grid pink fields
+   TYPE IBM Plex Sans + IBM Plex Sans Arabic
+   LAYOUT title and conclusion across the top, trace full width beneath; sections as calm bands */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121011);--ink:light-dark(#141214,#efeaeb);--mute:light-dark(#5d5759,#aaa2a4);--red:light-dark(#cc1f36,#ff5d70);--paper:light-dark(#fdf1f3,#221417);--grid:light-dark(#f3c9d0,#3d2228);--rule:light-dark(#e6d6d9,#3a2c30);--card:light-dark(#ffffff,#1a1517)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1180px;margin:0 auto}
+h1{font-size:clamp(32px,4.6vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance;font-weight:700}
+h2{font-size:clamp(24px,2.8vw,32px);line-height:1.12;letter-spacing:-.015em;margin:0 0 12px;text-wrap:balance}
+h3{font-size:18px;margin:22px 0 6px}
+p{margin:0 0 12px;max-width:72ch}
+a{color:var(--red)}
+.ar{font-family:"IBM Plex Sans Arabic",sans-serif;color:var(--red);font-weight:700}
+.lede{font-size:19px;max-width:66ch}
+.paper{background-color:var(--paper);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:24px 24px}
+.nav{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:14.5px;padding-top:14px;padding-bottom:14px;border-bottom:1px solid var(--rule)}
+.nav a{color:var(--ink);text-decoration:none;border-bottom:1px solid var(--rule)}
+.nav a:hover{border-color:var(--red)}
+.scroll{overflow-x:auto}
+.trace svg{display:block;width:100%;min-width:760px;height:auto}
+svg text{font-family:"IBM Plex Sans",sans-serif;paint-order:stroke;stroke:var(--paper);stroke-width:4px}
+.cap{font-size:14px;color:var(--mute);margin-top:8px}
+.statement{font-size:clamp(18px,2vw,21px);line-height:1.55;border-left:3px solid var(--red);padding:4px 0 4px 18px;max-width:78ch}
+.statement b{font-weight:700}
+.tree{display:grid;gap:10px}
+.tier{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}
+.node{background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;font-size:15px}
+.node small{display:block;color:var(--mute);font-size:13px;margin-top:4px}
+.node.core{border:2px solid var(--red);font-size:17px;font-weight:500}
+.node.treat{border-color:var(--ink);box-shadow:inset 0 -3px 0 var(--ink)}
+.tag{display:inline-block;font-size:13px;border:1px solid currentColor;border-radius:99px;padding:0 8px;margin-top:6px}
+.tag.r{color:var(--red)}
+.lab{font-size:14px;color:var(--mute);font-weight:500;margin:6px 0 0}
+.arrow{text-align:center;color:var(--mute);font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px 10px;border-bottom:1px solid var(--rule)}
+th{font-weight:500;color:var(--mute);font-size:14px}
+td:first-child{font-weight:500}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:22px;align-items:start}
+figure{margin:0}
+figure svg{width:100%;height:auto;display:block}
+figure .box{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:14px}
+figcaption{font-size:14px;color:var(--mute);margin-top:8px}
+.chain{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:0;border:1px solid var(--rule);border-radius:10px;overflow:hidden}
+.chain div{padding:14px;border-right:1px solid var(--rule);background:var(--card)}
+.chain div:last-child{border-right:0;background:var(--paper)}
+.chain b{display:block;font-size:14px;color:var(--red);margin-bottom:4px}
+.chain p{font-size:15px;margin:0}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+.fact{border-top:2px solid var(--ink);padding-top:10px;font-size:15px}
+.fact big{display:block;font-size:clamp(24px,3vw,30px);font-weight:700;line-height:1.1;margin-bottom:6px;white-space:nowrap}
+.fact a{font-size:13px}
+.assume{background:var(--paper);border:1px dashed var(--grid);border-radius:8px;padding:12px 14px;font-size:15px}
+ol.q li,ul.l li{margin-bottom:8px;max-width:78ch}
+.src{font-size:14px;columns:2 320px;column-gap:28px}
+.src li{break-inside:avoid;margin-bottom:6px;overflow-wrap:anywhere}
+.k{white-space:nowrap}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:8px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--mute)}.chain div{border-right:0;border-bottom:1px solid var(--rule)}}
+@media(prefers-reduced-motion:no-preference){.pulse{stroke-dasharray:3200;stroke-dashoffset:3200;animation:draw 2.6s ease-out .2s forwards}@keyframes draw{to{stroke-dashoffset:0}}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band" style="padding-bottom:18px">
+ <div class="in">
+  <h1>Nabd <span class="ar">نبض</span>: where the referral's pulse stops</h1>
+  <p class="lede">Algeria is moving hospital records and patient transfers onto national digital platforms right now. Our focus is the one handoff those platforms depend on most and protect least: <b>a referral, with its lab result, reaching the receiving hospital's admissions desk while a network, a department or a whole site is down.</b> Nabd doesn't replace the national effort. It is the layer that keeps that handoff alive.</p>
+  <p class="cap">Research brief for the solution document, sections 1 to 3. Patients are synthetic. Every claim is either sourced (links at the bottom) or marked as an assumption to verify.</p>
+ </div>
+</header>
+
+<section class="band paper" style="padding-top:20px">
+ <div class="in">
+  <div class="scroll trace" id="trace" aria-label="Patient journey from CHU A emergency to CHU B surgery, with red flat segments where work stops today"></div>
+  <p class="cap">The journey we demonstrate: chest pain at CHU A's emergency room, troponin validated by the lab, referral to CHU B for cardiac surgery. The trace goes flat at the three points where, by our analysis, the handoff stalls today, and where an outage stops it completely.</p>
+ </div>
+</section>
+
+<nav class="band nav in" aria-label="Sections" style="padding-block:14px">
+ <a href="#statement">Problem statement</a><a href="#tree">Problem tree</a><a href="#handoff">Handoff map</a><a href="#evidence">Evidence</a><a href="#existing">Existing approaches</a><a href="#new">What is new</a><a href="#criteria">Five criteria</a><a href="#impact">Impact model</a><a href="#authors">Questions for the authors</a><a href="#sources">Sources</a>
+</nav>
+
+<section class="band" id="statement">
+ <div class="in">
+  <h2>One sentence of the problem, in the guide's format</h2>
+  <p class="statement"><b>Referring physicians and receiving admissions staff in Algerian public hospitals</b> struggle to <b>hand over an urgent transfer together with the lab result it depends on</b>, because <b>the information is split across paper files, phone calls and new systems that need a live connection to a central platform</b>, leading to <b>delayed acceptance, repeated tests and confidential files travelling by hand with nobody able to say who read them</b>. Today they cope by <b>phoning, and by giving the patient photocopies and a liaison letter</b>, which fails because <b>a call can go unanswered, paper cannot be verified or audited, and neither works when the network or the department is down</b>. We focus on <b>the referral from the sending hospital to the receiving admissions desk</b> because <b>the Ministry itself made this handoff a priority in 2025 and 2026, and it is where one outage stops a patient who cannot wait</b>.</p>
+  <p class="cap">The coping methods (calls, photocopies, liaison letter) are our assumption from common practice: verify with the authors (question 1 below).</p>
+ </div>
+</section>
+
+<section class="band paper" id="tree">
+ <div class="in">
+  <h2>Problem tree: we treat four root causes, not the symptoms</h2>
+  <p>Read it from the bottom up: root causes, then the core problem, then the consequences. Causes outlined in black are the ones Nabd removes. The guide asks us to say whether we treat a cause or a symptom: we treat causes.</p>
+  <div class="tree">
+   <p class="lab">Consequences (symptoms)</p>
+   <div class="tier">
+    <div class="node">Transfer delayed or refused while the receiving desk waits for information<small>The Ministry's 2025 rules forbid refusing a transfer only for lack of a bed, so the problem was real enough to regulate</small></div>
+    <div class="node">Tests repeated at the receiving hospital<small>Cutting repeated exams is an explicit aim of the national electronic record</small></div>
+    <div class="node">Patients and families carry the medical file by hand<small>Ending this was announced as a benefit of the national patient number (2024)</small></div>
+    <div class="node">Nobody can say who saw a patient's file<small>Assumption: photocopies and calls leave no trace</small></div>
+    <div class="node">During an outage, work goes back to paper and is typed in again later<small>Assumption: verify which outages hurt most (question 3)</small></div>
+   </div>
+   <p class="arrow">▲ leads to</p>
+   <div class="node core">Core problem: the referral and its validated lab result don't reliably reach the receiving admissions desk in a form it can trust and act on, and any network, department or site outage stops the handoff.</div>
+   <p class="arrow">▲ because</p>
+   <p class="lab">Root causes</p>
+   <div class="tier">
+    <div class="node treat">1. Each department holds its own part of the file, on paper or in a separate system<span class="tag">Nabd: one event log per department, replicated across the hospital</span></div>
+    <div class="node treat">2. New digital systems assume a permanent link to a central platform<small>Exam-day internet cuts since 2016; hospital fibre still being connected in late 2026; the Ministry itself warns about outages in remote sites</small><span class="tag">Nabd: works offline, queues, reconciles</span></div>
+    <div class="node treat">3. No shared identity across sites, so the same patient is registered twice<small>A national patient number only arrived in 2024</small><span class="tag">Nabd: blinded identifiers, disputes sent to a human</span></div>
+    <div class="node treat">4. No agreed rule for who may read what across hospitals<span class="tag">Nabd: per-record policy, the audit is the key</span></div>
+    <div class="node">5. Transfer requests travel through many unharmonised channels<small>Being fixed by the Ministry's transfer platform</small><span class="tag r">We plug into it, we don't replace it</span></div>
+    <div class="node">6. Staff training and digital literacy vary by region<small>Oran: actual use depends on finishing user training</small><span class="tag r">Humanware: bilingual UI, big buttons, training plan</span></div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="handoff">
+ <div class="in">
+  <h2>Handoff map: who does what, and where the work stops</h2>
+  <p>The guide asks for each role, its tools, the information it needs, the next owner, and the point where work slows down. Rows in red are where the trace above goes flat. Today's tools are assumptions to check with the authors.</p>
+  <div class="scroll">
+  <table class="stack">
+   <thead><tr><th>Step</th><th>Role</th><th>Today's tools (assumed)</th><th>Needs</th><th>Next owner</th><th>Where it stops</th><th>With Nabd</th></tr></thead>
+   <tbody>
+    <tr><td>Intake</td><td>ER nurse, admission officer</td><td>Register, Chifa card</td><td>Identity, triage</td><td>ER physician</td><td>Without the hospital system, registration falls back to paper</td><td>Admission node works alone; provisional ID</td></tr>
+    <tr style="color:var(--red)"><td>Lab result</td><td>Lab technician, then biologist</td><td>Analyser printout, paper result</td><td>Order, specimen</td><td>Requesting team</td><td>The result exists, but the ward is cut off or the paper is lost</td><td>Two-person validation; result replicates when the link returns</td></tr>
+    <tr><td>Referral decision</td><td>ER physician</td><td>Liaison letter</td><td>Result, bed elsewhere</td><td>Receiving hospital</td><td>None</td><td>A held task, published by the gateway</td></tr>
+    <tr style="color:var(--red)"><td>Transfer request</td><td>Physician, transfer coordinator</td><td>Phone, fax; Ministry platform being built</td><td>Contact at CHU B</td><td>Receiving admissions desk</td><td>No answer; many channels; central platform unreachable</td><td>Committed by 2 of 3 hospitals, no centre needed</td></tr>
+    <tr style="color:var(--red)"><td>Acceptance</td><td>Admission officer, CHU B</td><td>Paper file carried by the patient</td><td>Identity, reason, lab result</td><td>Cardiology</td><td>File incomplete; tests repeated; no trace of who read it</td><td>Accept creates the patient and a planned admission; every read is audited</td></tr>
+    <tr><td>Surgery</td><td>Surgeon, OR coordinator</td><td>OR schedule</td><td>Validated result</td><td>Post-op ward</td><td>None</td><td>OR slot reserved from a quota, works offline</td></tr>
+   </tbody>
+  </table>
+  </div>
+ </div>
+</section>
+
+<section class="band paper" id="evidence">
+ <div class="in">
+  <h2>Evidence: the moment is right, and outages are real</h2>
+  <div class="facts">
+   <div class="fact"><big>15 Nov 2026</big>Ministry deadline for every public health facility to switch on the electronic medical record, each with its own rollout plan and data backups. <a href="https://www.algerie360.com/numerisation-des-hopitaux-en-algerie-le-ministere-fixe-lecheance-au-15-novembre/">algerie360</a> · <a href="https://www.capmad.com/post/algeria-makes-electronic-medical-records-mandatory-in-public-hospitals-by-15-november-2026">Capmad</a></div>
+   <div class="fact"><big>Note n° 03, 2025</big>New transfer rules: no refusal on bed availability alone, decisions must give reasons, and every facility names a permanent transfer coordinator. <a href="https://www.algerie360.com/transfert-patients-wilayas-ministere-sante/">algerie360</a></div>
+   <div class="fact"><big>Transfer platform</big>A national platform is being prepared to replace transfer requests handled through "multiple, poorly harmonised channels", mainly for patients from the South and the Hauts Plateaux. <a href="https://www.osiris.sn/algerie-le-ministere-de-la-sante-lance-la-numerisation-du-processus-de.html">Osiris</a> · <a href="https://www.wearetech.africa/en/fils-uk/news/algeria-launches-digital-system-to-overhaul-hospital-transfer-process">We Are Tech</a></div>
+   <div class="fact"><big>9–13 June 2024</big>Internet disruptions recorded in Algeria on every baccalaureate exam day, a pattern that began in 2016. <a href="https://pulse.internetsociety.org/en/shutdowns/internet-suspended-in-algeria-13-june-2024/">Internet Society Pulse</a> · <a href="https://blog.cloudflare.com/syria-sudan-algeria-exam-internet-shutdown/">Cloudflare</a></div>
+   <div class="fact"><big>Fibre by 15 Nov</big>In October 2026 the minister was still asking for hospital services to be connected to fibre before the deadline. <a href="https://www.aps.dz/fr/algerie/sante-et-environnement/mvjs9dgl-le-ministre-de-la-sante-souligne-la-necessite-de-parachever-le-raccordement-des-services-hospitaliers-a-la-fibre-optique-avant-le-15-novembre">APS</a></div>
+   <div class="fact"><big>20.5 M cards</big>Chifa cards issued, covering more than 30 million insured people and dependants. A strong identity anchor, but an insurance card, not a clinical file. <a href="https://news.radioalgerie.dz/fr/node/66246">Radio Algérie</a></div>
+  </div>
+  <div class="assume" style="margin-top:18px"><b>Still assumptions, to verify:</b> that liaison letters and photocopies are the usual way a result travels today; that tests are often repeated on arrival (the Ministry names this as a goal of the electronic record, but we found no figure); how often departments, rather than the whole internet, go offline. Questions 1 to 3 below are written to check these.</div>
+ </div>
+</section>
+
+<section class="band" id="existing">
+ <div class="in">
+  <h2>Existing approaches each solve part of the handoff, none survives an outage without a centre</h2>
+  <div class="scroll">
+  <table class="stack">
+   <thead><tr><th>Approach</th><th>Where</th><th>How it approaches the problem</th><th>Who or what it fails</th><th>What we learn or reuse</th></tr></thead>
+   <tbody>
+    <tr><td>Paper registers, liaison letter</td><td>Algeria, everywhere</td><td>The record travels physically with the patient</td><td>Lost or partial files; can't be verified; no audit; one copy</td><td>Paper never "goes down". Nabd must be as available as paper, and keep a paper fallback.</td></tr>
+    <tr><td>Phone calls between services</td><td>Algeria (assumed)</td><td>Person-to-person agreement in real time</td><td>Unanswered calls, no written trace, results read out loud</td><td>Agreement between people is the real workflow; we record it rather than replace it.</td></tr>
+    <tr><td>Chifa card</td><td>Algeria, CNAS</td><td>Electronic insurance card for reimbursement</td><td>Holds no clinical file; built for billing, not transfers</td><td>Reuse the Chifa number as a matching key, never in clear (blinded identifier).</td></tr>
+    <tr><td>National electronic record and transfer platform</td><td>Algeria, Ministry of Health, 2024–26</td><td>National patient number; digital file; central transfer workflow</td><td>Rollout uneven by region; depends on fibre and a reachable centre</td><td>The direction is right. Nabd speaks FHIR to it and keeps sites working when it is unreachable.</td></tr>
+    <tr><td>OpenMRS / Bahmni</td><td>Open source, 500+ hospitals in about 50 countries</td><td>Full hospital record system for low-resource settings; offline app syncs to a central server</td><td>One server per hospital; no consensus between hospitals; offline is a client feature</td><td>Proof that open source works in low-resource hospitals; model and FHIR ideas to reuse.</td></tr>
+    <tr><td>X-Road</td><td>Estonia, then Finland, Iceland and others</td><td>Each organisation runs a security server; data flows peer to peer, signed and logged</td><td>Central server holds the member list and policy; central certification authority; no shared record</td><td>Data never passing through a centre works at national scale. We go one step further: membership is voted, not registered centrally.</td></tr>
+   </tbody>
+  </table>
+  </div>
+  <p style="margin-top:14px"><b>Why current approaches fall short, in one sentence:</b> each is either available but unverifiable (paper, phone) or verifiable but dependent on a centre staying reachable (national platform, Bahmni sync, X-Road's central services).</p>
+ </div>
+</section>
+
+<section class="band paper" id="new">
+ <div class="in">
+  <h2>What is new: cut the link, and the hospital keeps its pulse</h2>
+  <p>Nabd doesn't replace the national electronic record or the transfer platform. It makes a hospital, and the referral handoff, keep working when the network, a department or a whole site is down, with no central server to lose and no read without an audit entry.</p>
+  <div class="two">
+   <figure><div class="box"><svg viewBox="0 0 420 250" role="img" aria-label="Central platform: when CHU A's link is cut, A can neither send nor read, and B cannot read A's record">
+    <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+    <g fill="none" stroke="currentColor" stroke-width="1.5">
+     <rect x="160" y="20" width="100" height="44" rx="6"/>
+     <rect x="20" y="170" width="100" height="44" rx="6" stroke-dasharray="4 3"/>
+     <rect x="160" y="170" width="100" height="44" rx="6"/>
+     <rect x="300" y="170" width="100" height="44" rx="6"/>
+     <line x1="210" y1="64" x2="210" y2="168" marker-end="url(#ah)"/>
+     <line x1="235" y1="64" x2="345" y2="168" marker-end="url(#ah)"/>
+    </g>
+    <line x1="185" y1="64" x2="75" y2="168" stroke="var(--red)" stroke-width="2" stroke-dasharray="5 4"/>
+    <g stroke="var(--red)" stroke-width="2.5"><line x1="122" y1="108" x2="140" y2="126"/><line x1="140" y1="108" x2="122" y2="126"/></g>
+    <g font-size="13" fill="currentColor" text-anchor="middle" style="stroke:var(--card)">
+     <text x="210" y="47">Central platform</text>
+     <text x="70" y="197">CHU A</text><text x="210" y="197">CHU B</text><text x="350" y="197">CHU C</text>
+     <text x="70" y="236" fill="var(--red)">can't send or read</text>
+     <text x="210" y="236">can't read A's file</text>
+    </g>
+   </svg></div><figcaption>Today's direction: everything passes through a centre. Cut one link and the site is blind.</figcaption></figure>
+   <figure><div class="box"><svg viewBox="0 0 420 250" role="img" aria-label="Nabd: CHU A keeps working locally and queues; B and C still agree and B reads A's record with key shares from B and C">
+    <g fill="none" stroke="currentColor" stroke-width="1.5">
+     <rect x="20" y="170" width="100" height="44" rx="6" stroke-width="2.5"/>
+     <rect x="160" y="40" width="100" height="44" rx="6"/>
+     <rect x="300" y="170" width="100" height="44" rx="6"/>
+     <line x1="262" y1="80" x2="320" y2="168"/>
+     <line x1="300" y1="200" x2="262" y2="200"/>
+    </g>
+    <line x1="158" y1="80" x2="100" y2="168" stroke="var(--red)" stroke-width="2" stroke-dasharray="5 4"/>
+    <line x1="122" y1="200" x2="200" y2="200" stroke="var(--red)" stroke-width="2" stroke-dasharray="5 4"/>
+    <g font-size="13" fill="currentColor" text-anchor="middle" style="stroke:var(--card)">
+     <text x="210" y="67">CHU B</text><text x="70" y="197">CHU A</text><text x="350" y="197">CHU C</text>
+     <text x="70" y="236">works locally, queues</text>
+     <text x="232" y="232">B + C = 2 of 3:</text>
+     <text x="232" y="248" style="font-size:12px">agree, and read A's record</text>
+     <text x="300" y="120">2 of 3 key shares</text>
+    </g>
+   </svg></div><figcaption>Nabd: hospitals are peers. Cut A and it keeps working inside; B and C still form a majority and can open A's shared record.</figcaption></figure>
+  </div>
+  <h3>Four ideas, each tied to a root cause</h3>
+  <div class="scroll">
+  <table class="stack">
+   <thead><tr><th>Idea</th><th>What it means for staff</th><th>Root cause</th><th>Shown in the demo</th></tr></thead>
+   <tbody>
+    <tr><td>Four safety classes</td><td>Every operation is labelled: always allowed offline (notes, vitals), owner decides (lab results), reserved quota (beds, stock, OR slots) or held until confirmed (sharing, merging identities)</td><td>1, 2</td><td>Ward and pharmacy cut off; the ER still places the patient in a bed reserved for it</td></tr>
+    <tr><td>Reserved quotas (escrow)</td><td>The ward-stock practice hospitals already use, made digital: no double-booked bed even when offline</td><td>2</td><td>The second bed is refused, 409</td></tr>
+    <tr><td>Peer agreement, no centre</td><td>A majority of hospitals (2 of 3) makes a shared update final; clinics and pharmacies join by vote with limited rights</td><td>2, 4</td><td>CHU A crashes, and B still reads A's record in about 0.3 s</td></tr>
+    <tr><td>The audit is the key</td><td>A file is encrypted and its key split 2 of 3; hospitals release their piece only after the access request is written into the shared log</td><td>4</td><td>A pharmacy and a non-recipient hospital are refused, and the refusals stay in the log</td></tr>
+    <tr><td>Blinded identity, human merge</td><td>The national ID or Chifa number is never shared in clear; duplicates are flagged for an admission officer, never merged automatically</td><td>3</td><td>The same patient registered at A and C, flagged on reconnection</td></tr>
+   </tbody>
+  </table>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="criteria">
+ <div class="in">
+  <h2>The five criteria, with the trade-offs we chose</h2>
+  <div class="scroll">
+  <table class="stack">
+   <thead><tr><th>Criterion</th><th>What we do</th><th>Trade-off we accept</th></tr></thead>
+   <tbody>
+    <tr><td>Autonomy</td><td>Fully open source (Python, SQLite, FastAPI, PySyncObj); runs on the hospital's own PCs with no cloud and no outside identity provider</td><td>Python is heavier than a compiled language; a pilot would move the gateway to Go</td></tr>
+    <tr><td>Distribution</td><td>No central server; Raft majority between hospitals; key split 2 of 3; the encrypted copy is stored at every hospital</td><td>Tolerates crashed hospitals, not malicious ones (Byzantine consensus is the upgrade path)</td></tr>
+    <tr><td>Scalability and integration</td><td>HL7 FHIR R4 resources; a new department or operation is one catalog entry; clinics are light clients</td><td>Every vote involves all voting hospitals: group them by region (one cluster per region) beyond about 7 hospitals</td></tr>
+    <tr><td>Safety</td><td>Signed entries, hash chain, encryption, minimum necessary per role, no raw national ID shared, break-glass flagged</td><td>The matching secret is shared network-wide and needs rotation</td></tr>
+    <tr><td>Alignment</td><td>French and Arabic UI, mirrors ward-stock and two-person validation practices, works on old PCs and with intermittent links</td><td>Staff must learn one new screen per department; training plan in the launch section</td></tr>
+   </tbody>
+  </table>
+  </div>
+ </div>
+</section>
+
+<section class="band paper" id="impact">
+ <div class="in">
+  <h2>Impact model: from installation to care that doesn't stop</h2>
+  <div class="chain">
+   <div><b>Inputs</b><p>Existing department PCs, one gateway PC per hospital, the hospital LAN, open-source software, 2 days of training per department</p></div>
+   <div><b>Activities</b><p>Install at 3 pilot hospitals; run referrals on Nabd alongside paper for 3 months; monthly outage drills</p></div>
+   <div><b>Outputs</b><p>Referrals sent with a validated lab result; every cross-hospital read logged; recovery times measured per drill</p></div>
+   <div><b>Outcomes</b><p>Faster acceptance at the receiving desk; fewer repeated tests; zero hours of blocked essential work during outages</p></div>
+   <div><b>Lasting change</b><p>Hospitals keep caring in a crisis; patients trust that their file is seen only by those who need it</p></div>
+  </div>
+  <h3>Baseline and measures for the pilot</h3>
+  <div class="scroll">
+  <table class="stack">
+   <thead><tr><th>Measure</th><th>Baseline (month before go-live)</th><th>Target to continue</th></tr></thead>
+   <tbody>
+    <tr><td>Median minutes from referral decision to acceptance at the receiving desk</td><td>Timestamps from paper transfer registers</td><td>Halved</td></tr>
+    <tr><td>Share of referrals arriving with a validated lab result</td><td>Audit of 50 transfer files</td><td>Above 90%</td></tr>
+    <tr><td>Tests repeated within 24 h of arrival</td><td>Lab register at the receiving hospital</td><td>Down by a third</td></tr>
+    <tr><td>Hours of essential work blocked per outage</td><td>Staff incident log</td><td>Zero, in every drill</td></tr>
+   </tbody>
+  </table>
+  </div>
+  <p class="cap">Targets are proposals for the pilot committee, not results. Economic effect: every avoided repeat test saves reagents and biologist time. Running cost is staff time and old PCs; there are no licences.</p>
+ </div>
+</section>
+
+<section class="band" id="authors">
+ <div class="in">
+  <h2>Questions for the challenge authors</h2>
+  <p>Through the organisers, if they allow it. Ask about the problem, not the solution, and write down what each answer changed.</p>
+  <ol class="q">
+   <li>In a real transfer between two CHUs today, who calls whom, and which documents physically travel with the patient?</li>
+   <li>When the national electronic record or the transfer platform can't be reached, what do departments do?</li>
+   <li>Which outage hurts most in practice: the internet link, a power cut, one department's PC or server, or the hospital system itself?</li>
+   <li>Would hospitals accept a network that they run as peers, with the Ministry observing rather than hosting? Who should approve sharing and settle disputes?</li>
+   <li>Should clinics, private labs and pharmacies be in scope, and what is the least they need to see?</li>
+   <li>Is "the referral with its lab result, received by the admissions desk" the right handoff to focus on, or would you pick another?</li>
+  </ol>
+ </div>
+</section>
+
+<section class="band paper" id="sources">
+ <div class="in">
+  <h2>Sources</h2>
+  <ul class="src">
+   <li><a href="https://www.algerie360.com/numerisation-des-hopitaux-en-algerie-le-ministere-fixe-lecheance-au-15-novembre/">algerie360: the Ministry sets the 15 November deadline</a></li>
+   <li><a href="https://www.capmad.com/post/algeria-makes-electronic-medical-records-mandatory-in-public-hospitals-by-15-november-2026">Capmad: electronic records mandatory by 15 November 2026, uneven rollout</a></li>
+   <li><a href="https://www.aps.dz/fr/algerie/sante-et-environnement/mvjs9dgl-le-ministre-de-la-sante-souligne-la-necessite-de-parachever-le-raccordement-des-services-hospitaliers-a-la-fibre-optique-avant-le-15-novembre">APS: connecting hospital services to fibre before 15 November</a></li>
+   <li><a href="https://www.algerie360.com/transfert-patients-wilayas-ministere-sante/">algerie360: new rules for transfers between facilities</a></li>
+   <li><a href="https://www.osiris.sn/algerie-le-ministere-de-la-sante-lance-la-numerisation-du-processus-de.html">Osiris: digitising the patient transfer process</a></li>
+   <li><a href="https://www.wearetech.africa/en/fils-uk/news/algeria-launches-digital-system-to-overhaul-hospital-transfer-process">We Are Tech: digital system for hospital transfers</a></li>
+   <li><a href="https://news.radioalgerie.dz/fr/node/41244">Radio Algérie: a national identification number in the patient's electronic file</a></li>
+   <li><a href="https://news.radioalgerie.dz/fr/node/66246">Radio Algérie: Chifa cards issued and updated in pharmacies</a></li>
+   <li><a href="https://www.univ-bejaia.dz/jspui/bitstream/123456789/26202/1/La%20num%c3%a9risation%20du%20dossier%20malade%20dans%20le%20secteur%20public.%20Cas%20de%20l%27unit%c3%a9%20hospitali%c3%a8re%20Khelil%20Amrane%20CHU%20de%20B%c3%a9ja%c3%afa.pdf">University of Béjaïa: digitising the patient file at CHU Béjaïa (case study)</a></li>
+   <li><a href="https://pulse.internetsociety.org/en/shutdowns/internet-suspended-in-algeria-13-june-2024/">Internet Society Pulse: exam shutdowns, June 2024</a></li>
+   <li><a href="https://blog.cloudflare.com/syria-sudan-algeria-exam-internet-shutdown/">Cloudflare: exam-related internet shutdowns</a></li>
+   <li><a href="https://aws.amazon.com/blogs/publicsector/how-an-open-source-emr-system-has-transformed-patient-healthcare-in-more-than-50-countries">AWS Public Sector: Bahmni in more than 50 countries</a></li>
+   <li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5874496">PMC: Bahmni / OpenMRS in a low-resource setting</a></li>
+   <li><a href="https://docs.x-road.global/Architecture/arc-g_x-road_arhitecture.html">X-Road architecture</a> and <a href="https://docs.x-road.global/Architecture/arc-cs_x-road_central_server_architecture.html">central server architecture</a></li>
+   <li><a href="https://www.joradp.dz/FTP/JO-FRANCAIS/2018/F2018034.pdf">Law 18-07 on personal data protection (Journal officiel, 2018)</a></li>
+  </ul>
+  <p class="cap">Sources checked on 10 December 2026. News reports give announcements; we found no published review of whether the 15 November deadline was met.</p>
+ </div>
+</section>
+
+<script>
+{
+const host=document.getElementById('trace');
+const st=[
+ {x:70,t:'ER triage',s:'CHU A emergency'},
+ {x:250,t:'Lab result validated',s:'CHU A laboratory'},
+ {x:450,t:'Referral decided',s:'CHU A physician'},
+ {x:640,t:'Transfer request',s:'phone, fax, platform'},
+ {x:840,t:'Admissions desk',s:'CHU B, receiving'},
+ {x:1030,t:'Cardiac surgery',s:'CHU B'}
+];
+const breaks=[[1,2,'result on paper,','ward offline'],[3,4,'no answer, centre','unreachable'],[4,5,'file incomplete,','tests repeated']];
+const W=1100,H=290,base=150;
+const beat=x=>`L${x-26} ${base} L${x-18} ${base-10} L${x-12} ${base} L${x-6} ${base+14} L${x} ${base-78} L${x+7} ${base+30} L${x+14} ${base} L${x+30} ${base-16} L${x+42} ${base}`;
+const d=`M20 ${base} `+st.map(p=>beat(p.x)).join(' ')+` L1080 ${base}`;
+const flatsFix=breaks.map(([a,b,t,u])=>{const x1=st[a].x+52,x2=st[b].x-34;return{x1,x2,m:(x1+x2)/2,t,u}});
+const svg=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Referral journey traced as a heartbeat, going flat where work stops">
+<path class="pulse" d="${d}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>
+${flatsFix.map(f=>`<line x1="${f.x1}" y1="${base}" x2="${f.x2}" y2="${base}" stroke="var(--red)" stroke-width="5" stroke-linecap="round"/>
+<text x="${f.m}" y="${base-44}" text-anchor="middle" font-size="14" fill="var(--red)" font-weight="500">${f.t}</text>
+<text x="${f.m}" y="${base-26}" text-anchor="middle" font-size="14" fill="var(--red)" font-weight="500">${f.u}</text>`).join('')}
+${st.map(p=>`<circle cx="${p.x}" cy="${base+58}" r="5" fill="currentColor"/>
+<text x="${p.x}" y="${base+86}" text-anchor="middle" font-size="15" font-weight="700" fill="currentColor">${p.t}</text>
+<text x="${p.x}" y="${base+106}" text-anchor="middle" font-size="13" fill="var(--mute)">${p.s}</text>`).join('')}
+<line x1="20" y1="${base+58}" x2="1080" y2="${base+58}" stroke="var(--grid)" stroke-width="2"/>
+</svg>`;
+host.innerHTML=svg;
+}
+</script>
+</body>
+</html>
