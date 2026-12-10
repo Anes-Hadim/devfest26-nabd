@@ -94,14 +94,14 @@ ol.q li,ul.l li{margin-bottom:8px;max-width:78ch}
 </section>
 
 <nav class="band nav in" aria-label="Sections" style="padding-block:14px">
- <a href="#statement">Problem statement</a><a href="#tree">Problem tree</a><a href="#handoff">Handoff map</a><a href="#evidence">Evidence</a><a href="#existing">Existing approaches</a><a href="#new">What is new</a><a href="#criteria">Five criteria</a><a href="#impact">Impact model</a><a href="#authors">Questions for the authors</a><a href="#sources">Sources</a>
+ <a href="#statement">Problem statement</a><a href="#tree">Problem tree</a><a href="#handoff">Handoff map</a><a href="#evidence">Evidence</a><a href="#existing">Existing approaches</a><a href="#new">What is new</a><a href="#criteria">Five criteria</a><a href="#impact">Impact model</a><a href="#authors">Our questions, answered</a><a href="#sources">Sources</a>
 </nav>
 
 <section class="band" id="statement">
  <div class="in">
   <h2>One sentence of the problem, in the guide's format</h2>
   <p class="statement"><b>Referring physicians and receiving admissions staff in Algerian public hospitals</b> struggle to <b>hand over an urgent transfer together with the lab result it depends on</b>, because <b>the information is split across paper files, phone calls and new systems that need a live connection to a central platform</b>, leading to <b>delayed acceptance, repeated tests and confidential files travelling by hand with nobody able to say who read them</b>. Today they cope by <b>phoning, and by giving the patient photocopies and a liaison letter</b>, which fails because <b>a call can go unanswered, paper cannot be verified or audited, and neither works when the network or the department is down</b>. We focus on <b>the referral from the sending hospital to the receiving admissions desk</b> because <b>the Ministry itself made this handoff a priority in 2025 and 2026, and it is where one outage stops a patient who cannot wait</b>.</p>
-  <p class="cap">The coping methods (calls, photocopies, liaison letter) are our assumption from common practice: verify with the authors (question 1 below).</p>
+  <p class="cap">The coping methods (calls, photocopies, liaison letter) are our assumption from common practice: see "Our questions, answered" below.</p>
  </div>
 </section>
 
@@ -165,7 +165,7 @@ ol.q li,ul.l li{margin-bottom:8px;max-width:78ch}
    <div class="fact"><big>Fibre by 15 Nov</big>In October 2026 the minister was still asking for hospital services to be connected to fibre before the deadline. <a href="https://www.aps.dz/fr/algerie/sante-et-environnement/mvjs9dgl-le-ministre-de-la-sante-souligne-la-necessite-de-parachever-le-raccordement-des-services-hospitaliers-a-la-fibre-optique-avant-le-15-novembre">APS</a></div>
    <div class="fact"><big>20.5 M cards</big>Chifa cards issued, covering more than 30 million insured people and dependants. A strong identity anchor, but an insurance card, not a clinical file. <a href="https://news.radioalgerie.dz/fr/node/66246">Radio Algérie</a></div>
   </div>
-  <div class="assume" style="margin-top:18px"><b>Still assumptions, to verify:</b> that liaison letters and photocopies are the usual way a result travels today; that tests are often repeated on arrival (the Ministry names this as a goal of the electronic record, but we found no figure); how often departments, rather than the whole internet, go offline. Questions 1 to 3 below are written to check these.</div>
+  <div class="assume" style="margin-top:18px"><b>Still assumptions, to verify:</b> that liaison letters and photocopies are the usual way a result travels today; that tests are often repeated on arrival (the Ministry names this as a goal of the electronic record, but we found no figure); how often departments, rather than the whole internet, go offline. The section "Our questions, answered" below says what public sources settle and what stays an assumption.</div>
  </div>
 </section>
 
@@ -294,16 +294,21 @@ ol.q li,ul.l li{margin-bottom:8px;max-width:78ch}
 
 <section class="band" id="authors">
  <div class="in">
-  <h2>Questions for the challenge authors</h2>
-  <p>Through the organisers, if they allow it. Ask about the problem, not the solution, and write down what each answer changed.</p>
-  <ol class="q">
-   <li>In a real transfer between two CHUs today, who calls whom, and which documents physically travel with the patient?</li>
-   <li>When the national electronic record or the transfer platform can't be reached, what do departments do?</li>
-   <li>Which outage hurts most in practice: the internet link, a power cut, one department's PC or server, or the hospital system itself?</li>
-   <li>Would hospitals accept a network that they run as peers, with the Ministry observing rather than hosting? Who should approve sharing and settle disputes?</li>
-   <li>Should clinics, private labs and pharmacies be in scope, and what is the least they need to see?</li>
-   <li>Is "the referral with its lab result, received by the admissions desk" the right handoff to focus on, or would you pick another?</li>
-  </ol>
+  <h2>Our questions, answered from the brief, the guide and public sources</h2>
+  <p>We didn't contact the authors. Each answer below says where it comes from: the challenge brief, the participant guide, or a public source. Where nothing public settles a question, the answer says so and the assumption stays visible.</p>
+  <div class="scroll">
+  <table class="stack">
+   <thead><tr><th>Question</th><th>What we found</th><th>What it changed</th></tr></thead>
+   <tbody>
+    <tr><td>How does a transfer between two hospitals work today?</td><td>No public Algerian procedure describes the calls and papers step by step. The 2025 Ministry note requires facilities to examine every request, give reasons for a refusal, and name a permanent transfer coordinator. Today's requests go through "multiple, poorly harmonised channels" (<a href="https://www.osiris.sn/algerie-le-ministere-de-la-sante-lance-la-numerisation-du-processus-de.html">Osiris</a>, <a href="https://www.algerie360.com/transfert-patients-wilayas-ministere-sante/">algerie360</a>). The brief's own example is "a referral … through the receiving hospital's admissions desk, including the lab result".</td><td>We model the coordinator role as the receiving admission officer who accepts the referral, and we record every acceptance and refusal with its reason. Calls and liaison letters stay an assumption.</td></tr>
+    <tr><td>What happens when the national system can't be reached?</td><td>Nothing published. The brief states the condition we must design for: "a disaster leaves the hospital installation as the only digital system available at the site", with no internet, cloud or outside identity provider.</td><td>Every department works alone; anything that needs other hospitals is queued or held, never blocked.</td></tr>
+    <tr><td>Which outages hurt most?</td><td>Power cuts are real and deadly. In 2023 a patient in intensive care at Bouira hospital died during a power cut when the backup generator also failed (<a href="https://observalgerie.com/2023/10/02/faits-divers/algerie-patiente-coupure-electrique-hopital/">ObservAlgérie</a>, <a href="https://www.algerie360.com/panne-delectrice-et-deces-dune-patiente-a-lhopital-de-bouira-sonelgaz-explique/">algerie360</a>). In July 2026 a blackout hit 16 wilayas, mainly in the east (<a href="https://selectra.info/energie/actualites/marche/coupures-electricite-algerie-tunisie-canicule-blackout-juillet-2026">Selectra</a>). National internet cuts on exam days are documented above.</td><td>We design for three cases: a department loses power or network (it catches up later), a hospital loses the WAN (it works alone and queues), and a hospital's machine dies (restore from backup, catch up from peers). We also state the minimum hardware, so a pilot can put the gateway on a UPS.</td></tr>
+    <tr><td>Would hospitals accept running the network as peers, without a central host?</td><td>The brief requires it: hospitals reach agreement "without a central authority that creates or supplies the file". The guide asks "Who holds the data and keys?"</td><td>No central server at all. The Ministry can be an observer (read the audit) without being the host.</td></tr>
+    <tr><td>Are clinics, labs and pharmacies in scope?</td><td>Yes: the brief says they "connect as secondary participants with limited access for their work". The private pharmacy network is large, estimated at about 12,900 pharmacies (<a href="https://www.algerie360.com/secteur-de-la-sante-en-algerie-vers-une-augmentation-du-nombre-de-pharmacies-privees/">algerie360</a>, estimate, date not given).</td><td>Light clients voted in by hospitals, with a narrow scope and no copy of the shared log.</td></tr>
+    <tr><td>Is the referral with its lab result the right handoff?</td><td>It is the brief's own suggested journey, and the Ministry's 2025–26 work (transfer rules, transfer platform, electronic record) targets exactly this handoff.</td><td>We keep it as the one journey we demonstrate end to end.</td></tr>
+   </tbody>
+  </table>
+  </div>
  </div>
 </section>
 
@@ -325,6 +330,10 @@ ol.q li,ul.l li{margin-bottom:8px;max-width:78ch}
    <li><a href="https://aws.amazon.com/blogs/publicsector/how-an-open-source-emr-system-has-transformed-patient-healthcare-in-more-than-50-countries">AWS Public Sector: Bahmni in more than 50 countries</a></li>
    <li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5874496">PMC: Bahmni / OpenMRS in a low-resource setting</a></li>
    <li><a href="https://docs.x-road.global/Architecture/arc-g_x-road_arhitecture.html">X-Road architecture</a> and <a href="https://docs.x-road.global/Architecture/arc-cs_x-road_central_server_architecture.html">central server architecture</a></li>
+   <li><a href="https://observalgerie.com/2023/10/02/faits-divers/algerie-patiente-coupure-electrique-hopital/">ObservAlgérie: a patient dies after a power cut in a hospital (2023)</a></li>
+   <li><a href="https://www.algerie360.com/panne-delectrice-et-deces-dune-patiente-a-lhopital-de-bouira-sonelgaz-explique/">algerie360: the Bouira hospital power cut, Sonelgaz's explanation</a></li>
+   <li><a href="https://selectra.info/energie/actualites/marche/coupures-electricite-algerie-tunisie-canicule-blackout-juillet-2026">Selectra: the July 2026 blackout</a></li>
+   <li><a href="https://www.algerie360.com/secteur-de-la-sante-en-algerie-vers-une-augmentation-du-nombre-de-pharmacies-privees/">algerie360: number of private pharmacies</a></li>
    <li><a href="https://www.joradp.dz/FTP/JO-FRANCAIS/2018/F2018034.pdf">Law 18-07 on personal data protection (Journal officiel, 2018)</a></li>
   </ul>
   <p class="cap">Sources checked on 10 December 2026. News reports give announcements; we found no published review of whether the 15 November deadline was met.</p>
