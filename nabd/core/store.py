@@ -9,6 +9,7 @@ PCs hospitals actually have, and survives power cuts (WAL journal).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import threading
@@ -86,6 +87,25 @@ class Store:
     # ------------------------------------------------------------------ log
     def has_event(self, event_id: str) -> bool:
         return self.db.execute("SELECT 1 FROM events WHERE event_id=?", (event_id,)).fetchone() is not None
+
+    def is_empty(self) -> bool:
+        """True for a brand-new or destroyed-and-reinstalled department."""
+        return self.db.execute("SELECT 1 FROM events LIMIT 1").fetchone() is None
+
+    def event_count(self) -> int:
+        return self.db.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+
+    def fingerprint(self) -> str:
+        """Short hash of the set of event ids this department holds.
+
+        Two departments with the same fingerprint hold exactly the same events,
+        whatever order they received them in. Used to prove that a rebuilt
+        department recovered everything, and that peers agree after an outage.
+        """
+        h = hashlib.sha256()
+        for (eid,) in self.db.execute("SELECT event_id FROM events ORDER BY event_id"):
+            h.update(eid.encode() + b"\n")
+        return h.hexdigest()[:16]
 
     def last_hlc(self) -> str | None:
         r = self.db.execute("SELECT MAX(hlc) AS h FROM events").fetchone()
