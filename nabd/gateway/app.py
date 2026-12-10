@@ -127,6 +127,47 @@ def create_app(gw: Gateway | None = None) -> FastAPI:
     def disputes(u: dict = Depends(user)):
         return {"items": gw.state.disputes}
 
+    # ------------------------------------------- break-glass review
+    @app.get("/index/break-glass")
+    def break_glass(status: str = "pending", u: dict = Depends(user)):
+        """Emergency reads of THIS hospital's records, for its privacy officer.
+        status: pending | reviewed | all."""
+        if u["role"] != "privacy_officer":
+            raise HTTPException(403, "only the privacy officer reviews emergency access")
+        out = []
+        for rid, d in gw.state.decisions.items():
+            if not d.get("break_glass") or gw.state.records[d["record_id"]]["owner"] != gw.org:
+                continue
+            review = gw.state.reviews.get(rid)
+            if status == "pending" and review or status == "reviewed" and not review:
+                continue
+            out.append({"request_id": rid, "record_id": d["record_id"], "by_org": d["org"], "by_user": d["user"],
+                        "purpose": d["purpose"], "audit_height": d["height"], "review": review})
+        return {"items": out}
+
+    @app.post("/index/break-glass/{request_id}/review")
+    def review_break_glass(request_id: str, payload: dict, u: dict = Depends(user)):
+        """Record the verdict in the shared log: 'justified' or 'not justified', with a note."""
+        if u["role"] != "privacy_officer":
+            raise HTTPException(403, "only the privacy officer reviews emergency access")
+        try:
+            return gw.propose("access.review", {"request_id": request_id, "verdict": payload.get("verdict"),
+                                                "note": payload.get("note", "")},
+                              {"user_id": u["user_id"], "role": u["role"]}, queue_if_offline=False)
+        except NoQuorum:
+            raise HTTPException(503, "cannot reach a majority of hospitals: retry when connected")
+
+    # ---------------------------------------------------------- metrics
+    @app.get("/metrics")
+    def metrics(limit: int = 50):
+        """Recovery measurements written by the demo and the restore drill
+        (data/metrics.jsonl): failure, what stayed available, what was held, time."""
+        path = os.path.join(ROOT, "data", "metrics.jsonl")
+        if not os.path.exists(path):
+            return {"items": []}
+        rows = [json.loads(line) for line in open(path) if line.strip()]
+        return {"items": rows[-limit:]}
+
     @app.get("/index/members")
     def members():
         return {o: {k: m.get(k) for k in ("name", "voting", "status", "http", "scope")}

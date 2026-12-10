@@ -21,6 +21,7 @@ Kinds:
   identity.link    attach blinded identifiers (match keys) to a global patient id
   identity.merge   humans decided two global ids are one person
   member.propose / member.approve   enrol a new participant by majority vote
+  access.review    the record owner's privacy officer reviews an emergency (break-glass) read
 """
 from __future__ import annotations
 
@@ -46,6 +47,7 @@ class IndexState:
         self.identities: dict[str, dict] = {}   # gpid -> {"match_keys": [], "records": [], "merged_into": None}
         self.match_index: dict[str, str] = {}   # match_key -> gpid
         self.disputes: list[dict] = []
+        self.reviews: dict[str, dict] = {}      # request_id -> review of a break-glass read
 
     # ------------------------------------------------------------- helpers
     def voters(self) -> list[str]:
@@ -165,6 +167,26 @@ class IndexState:
         self.decisions[b["request_id"]] = decision
         return {"status": "granted" if decision["granted"] else "denied", "reason": decision["reason"],
                 "version": decision.get("version")}
+
+    def _access_review(self, e, member):
+        """Break-glass reads are allowed at once but must be reviewed afterwards
+        by the hospital whose patient data was read (the record owner)."""
+        b, org = e["body"], e["org"]
+        d = self.decisions.get(b.get("request_id"))
+        if not d or not d.get("break_glass"):
+            return {"status": "rejected", "reason": "not a break-glass access"}
+        owner = self.records[d["record_id"]]["owner"]
+        if org != owner:
+            return {"status": "rejected", "reason": f"only {owner}, the record owner, reviews this access"}
+        if (e.get("author") or {}).get("role") != "privacy_officer":
+            return {"status": "rejected", "reason": "only a privacy officer reviews emergency access"}
+        if b.get("request_id") in self.reviews:
+            return {"status": "rejected", "reason": "already reviewed"}
+        if b.get("verdict") not in ("justified", "not justified"):
+            return {"status": "rejected", "reason": "verdict must be 'justified' or 'not justified'"}
+        self.reviews[b["request_id"]] = {"verdict": b["verdict"], "note": b.get("note", ""),
+                                         "by": e.get("author"), "org": org, "ts": e.get("ts")}
+        return {"status": "accepted", "reason": f"break-glass access {b['verdict']}"}
 
     # ------------------------------------------------------------ identity
     def _identity_link(self, e, member):

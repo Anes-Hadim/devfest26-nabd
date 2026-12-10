@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 730" role="img" aria-label="Nabd architecture: inside each hospital six department programs copy each other's notebooks over the LAN and a gateway talks to the other hospitals; three hospital gateways keep the shared log by Raft and exchange locked files and sealed key pieces; pharmacies, clinics and labs connect through any hospital with a light client" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#141214"/></marker>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#cc1f36"/></marker>
+  </defs>
+  <rect width="1000" height="730" fill="#ffffff"/>
+  <text x="20" y="34" font-size="22" font-weight="700" fill="#141214">Nabd architecture</text>
+  <text x="250" y="34" font-size="14" fill="#625b5e">Every hospital runs the same installation. There is no central server.</text>
+
+  <!-- Hospital A -->
+  <rect x="20" y="56" width="570" height="458" rx="12" fill="#fdf1f3" stroke="#141214" stroke-width="1.6"/>
+  <text x="40" y="86" font-size="17" font-weight="700" fill="#141214">CHU A: one hospital, its own local network</text>
+  <g font-size="14" fill="#141214">
+    <g fill="#ffffff" stroke="#141214" stroke-width="1.4">
+      <rect x="45" y="106" width="150" height="58" rx="7"/><rect x="215" y="106" width="150" height="58" rx="7"/><rect x="385" y="106" width="150" height="58" rx="7"/>
+      <rect x="45" y="262" width="150" height="58" rx="7"/><rect x="215" y="262" width="150" height="58" rx="7"/><rect x="385" y="262" width="150" height="58" rx="7"/>
+    </g>
+    <g font-weight="700" text-anchor="middle">
+      <text x="120" y="131">Emergency</text><text x="290" y="131">Ward and beds</text><text x="460" y="131">Laboratory</text>
+      <text x="120" y="287">Pharmacy</text><text x="290" y="287">Surgery</text><text x="460" y="287">Radiology</text>
+    </g>
+    <g font-size="12.5" fill="#625b5e" text-anchor="middle">
+      <text x="120" y="151">own PC + notebook</text><text x="290" y="151">own PC + notebook</text><text x="460" y="151">own PC + notebook</text>
+      <text x="120" y="307">own PC + notebook</text><text x="290" y="307">own PC + notebook</text><text x="460" y="307">own PC + notebook</text>
+    </g>
+  </g>
+  <rect x="45" y="194" width="520" height="38" rx="6" fill="#141214"/>
+  <text x="305" y="218" font-size="13.5" fill="#ffffff" text-anchor="middle">Hospital LAN: each department copies the others' new lines every second</text>
+  <g stroke="#141214" stroke-width="1.6">
+    <line x1="120" y1="164" x2="120" y2="194"/><line x1="290" y1="164" x2="290" y2="194"/><line x1="460" y1="164" x2="460" y2="194"/>
+    <line x1="120" y1="232" x2="120" y2="262"/><line x1="290" y1="232" x2="290" y2="262"/><line x1="460" y1="232" x2="460" y2="262"/>
+    <line x1="552" y1="232" x2="552" y2="356" marker-end="url(#a)"/>
+  </g>
+  <text x="545" y="342" font-size="12.5" fill="#625b5e" text-anchor="end">picks up referrals</text>
+
+  <rect x="45" y="360" width="520" height="132" rx="8" fill="#ffffff" stroke="#141214" stroke-width="2.4"/>
+  <text x="65" y="388" font-size="16" font-weight="700" fill="#141214">Gateway: the only part that talks to other hospitals</text>
+  <g font-size="14" fill="#141214">
+    <text x="65" y="414">• its copy of the shared log (no medical data in it)</text>
+    <text x="65" y="436">• locked copies of shared files + this hospital's key piece</text>
+    <text x="65" y="458">• outbox: updates waiting for the other hospitals</text>
+    <text x="65" y="480">• no shared read without an audit line written first</text>
+  </g>
+
+  <!-- Hospitals B and C -->
+  <rect x="680" y="56" width="300" height="150" rx="12" fill="#fdf1f3" stroke="#141214" stroke-width="1.6"/>
+  <text x="700" y="86" font-size="17" font-weight="700" fill="#141214">CHU B</text>
+  <g font-size="14" fill="#141214"><text x="700" y="112">same installation as CHU A:</text><text x="700" y="134">departments + gateway</text><text x="700" y="156">its copy of the shared log</text><text x="700" y="178">its key piece, locked copies</text></g>
+
+  <rect x="680" y="364" width="300" height="150" rx="12" fill="#fdf1f3" stroke="#141214" stroke-width="1.6"/>
+  <text x="700" y="394" font-size="17" font-weight="700" fill="#141214">CHU C</text>
+  <g font-size="14" fill="#141214"><text x="700" y="420">same installation as CHU A:</text><text x="700" y="442">departments + gateway</text><text x="700" y="464">its copy of the shared log</text><text x="700" y="486">its key piece, locked copies</text></g>
+
+  <g stroke="#141214" stroke-width="2.4" fill="none">
+    <line x1="565" y1="395" x2="680" y2="150"/>
+    <line x1="565" y1="440" x2="680" y2="440"/>
+    <line x1="830" y1="206" x2="830" y2="364"/>
+  </g>
+  <rect x="842" y="262" width="138" height="46" rx="6" fill="#ffffff" stroke="#141214"/>
+  <text x="911" y="281" font-size="13" font-weight="700" fill="#141214" text-anchor="middle">2 of 3 hospitals</text>
+  <text x="911" y="299" font-size="13" fill="#141214" text-anchor="middle">make a line final</text>
+
+  <!-- Partners -->
+  <rect x="680" y="574" width="300" height="70" rx="10" fill="#ffffff" stroke="#cc1f36" stroke-width="1.8" stroke-dasharray="7 5"/>
+  <text x="700" y="602" font-size="15" font-weight="700" fill="#141214">Pharmacy, clinic, private lab</text>
+  <text x="700" y="626" font-size="13" fill="#625b5e">no vote, no log copy, no key piece</text>
+  <line x1="830" y1="574" x2="830" y2="518" stroke="#cc1f36" stroke-width="1.8" stroke-dasharray="7 5" marker-end="url(#ar)"/>
+  <text x="820" y="552" font-size="12.5" fill="#cc1f36" text-anchor="end">signed requests, through any hospital</text>
+
+  <!-- Legend -->
+  <g font-size="13.5" fill="#141214">
+    <line x1="24" y1="560" x2="70" y2="560" stroke="#141214" stroke-width="2.4"/>
+    <text x="82" y="565">Between gateways: Raft on an encrypted channel carries the shared log;</text>
+    <text x="82" y="585">signed HTTP carries locked files and key pieces sealed for one hospital.</text>
+    <line x1="24" y1="615" x2="70" y2="615" stroke="#141214" stroke-width="1.6"/>
+    <text x="82" y="620">Inside a hospital: departments pull each other's new lines; every line has a</text>
+    <text x="82" y="640">unique id, so a cut cable never creates duplicates.</text>
+    <line x1="24" y1="670" x2="70" y2="670" stroke="#cc1f36" stroke-width="1.8" stroke-dasharray="7 5"/>
+    <text x="82" y="675">Secondary participants: voted in by a majority, limited to their work.</text>
+    <text x="82" y="705" fill="#625b5e">Any single PC, any department, or one whole hospital can fail: the rest keeps working.</text>
+  </g>
+</svg>
