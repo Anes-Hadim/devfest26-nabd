@@ -174,3 +174,22 @@ def test_raft_snapshot_keeps_index_state(net, tmp_path):
     assert (led2.state.height, led2.state.head) == (height, head)
     assert len(led2.state.records) == 8
     led2.destroy()
+
+
+def test_break_glass_review(net):
+    """Emergency reads are reviewed afterwards, only by the record owner's privacy officer, once."""
+    keys, g = net
+    s = IndexState(g)
+    s.apply(put(keys))                                                       # H-A owns r1, shared with H-B
+    s.apply(entry(keys, "H-C", "access.request", {"request_id": "q1", "record_id": "r1", "purpose": "emergency"}))
+    assert s.decisions["q1"]["break_glass"]
+    review = lambda org, role, v="justified": s.apply(entry(keys, org, "access.review",
+                                                            {"request_id": "q1", "verdict": v}, role=role))
+    assert review("H-B", "privacy_officer")["status"] == "rejected"         # not the owner
+    assert review("H-A", "er_physician")["status"] == "rejected"            # not a privacy officer
+    assert review("H-A", "privacy_officer", "maybe")["status"] == "rejected"
+    assert review("H-A", "privacy_officer")["status"] == "accepted"
+    assert review("H-A", "privacy_officer")["status"] == "rejected"         # only once
+    s.apply(entry(keys, "H-B", "access.request", {"request_id": "q2", "record_id": "r1", "purpose": "referral"}))
+    assert s.apply(entry(keys, "H-A", "access.review", {"request_id": "q2", "verdict": "justified"},
+                         role="privacy_officer"))["status"] == "rejected"   # normal reads need no review
