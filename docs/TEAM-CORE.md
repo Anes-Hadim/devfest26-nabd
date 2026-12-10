@@ -40,6 +40,8 @@ This part covers the **35% criterion**: *"one hospital runs its core operations 
 
 **Pull-based gossip replication.** Each department pulls the event logs of the others every second (`GET /events?after=cursor`) and serves everything it has seen, including events from third parties. If Admission→Lab is broken but Admission→Ward→Lab works, the Lab still gets the order. Events whose dependencies have not arrived yet are **parked**, then retried automatically.
 
+**Every department is a backup of the others (rebuild).** Every department keeps every event, including other departments' events. If a PC is destroyed, a fresh install starts with an empty database and copies the whole log back from its neighbours. While it is empty it is in *recovering* mode and refuses commands (HTTP 503), so it can't, for example, define the bed pool a second time before the original arrives. It leaves that mode once it has caught up with every other department (or an admin forces it with `POST /admin/recovery` when another PC is also dead). `GET /status` shows `events` and a `fingerprint` (a hash of all event ids): equal fingerprints prove two departments hold exactly the same events. Try it with `nabd.py rebuild H-A/ward` (demo step 11). Known limit: the department's own audit log is local and is not rebuilt; the old file is kept in `data/<hospital>/destroyed-<dept>-<time>/`.
+
 **Hybrid logical clocks.** Department PCs drift and have no NTP without internet. An HLC keeps timestamps close to wall time but guarantees causal order: a result is never ordered before its order.
 
 **Security built in, not bolted on.** The privacy and security audit is mandatory, and these are the controls it can point to:

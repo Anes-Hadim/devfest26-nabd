@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nabd hospital core</title>
+<meta name="claude:search" content="A simple illustrated guide to how one hospital's departments work together in the Nabd system, written for web developers new to distributed systems. One large diagram shows browser screens, six department apps each with its own database, and the network that copies changes between them. Also covers everyday analogies, what happens when a cable is cut, the build plan, and the user interface phase with a screen mock-up and API table.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a plain-language guide for a hackathon team, calm and concrete
+   IDEA hospital wayfinding signage: white walls, strong ink, each colour means one thing
+   PICTURE one big layered diagram: screens on top, department apps in the middle, the network below, one click traced in red
+   COLOUR white ground, ink, cardiac red for the band and the traced click, blue for data, ochre for quotas
+   TYPE Public Sans throughout
+   LAYOUT red title band, big diagram full width, then short sections each with one simple picture or table */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0f1216);--ink:light-dark(#12161c,#e7eaef);--mut:light-dark(#5b6470,#9aa3ae);
+--line:light-dark(#c3c9d2,#3a414b);--card:light-dark(#f3f5f8,#181c22);
+--red:light-dark(#c8102e,#ff6b7d);--band:light-dark(#b30e29,#5c0b18);
+--blue:light-dark(#1557c9,#7aa7ff);--ochre:light-dark(#a35f00,#f0a23a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Public Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--band);color:#fff}
+header h1{font-size:clamp(32px,5vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance}
+header p{max-width:68ch;margin:0;font-size:17px;color:#ffe9ec}
+nav{border-bottom:1px solid var(--line);background:var(--bg)}
+nav .scroll{display:flex;gap:4px;padding:8px max(5vw,16px);white-space:nowrap}
+nav a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:10px 12px;border-radius:6px}
+nav a:hover,nav a:focus-visible{background:var(--card);outline:2px solid var(--blue)}
+@media(min-width:900px){nav{position:sticky;top:0;z-index:5}}
+h2{font-size:clamp(26px,3vw,34px);line-height:1.1;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance}
+h3{font-size:18px;margin:26px 0 8px}
+section{border-bottom:1px solid var(--line)}
+.lead{max-width:70ch;margin:0 0 22px}
+.scroll{overflow-x:auto}
+figure{margin:0}
+figcaption{font-size:14px;color:var(--mut);margin-top:10px;max-width:80ch}
+.d{display:block;width:100%;height:auto;min-width:760px}
+.d text{font-family:"Public Sans",system-ui,sans-serif}
+.box{fill:var(--bg);stroke:var(--line);stroke-width:1.5}
+.t{font-weight:700;font-size:15px;fill:var(--ink)}
+.s{font-size:12.5px;fill:var(--mut)}
+.k{font-size:13px;fill:var(--ink)}
+.m{font-family:ui-monospace,Consolas,monospace!important;font-size:11.5px;fill:var(--ink)}
+.db{fill:var(--card);stroke:var(--blue);stroke-width:1.5}
+.bus{fill:color-mix(in srgb,var(--blue) 12%,var(--bg));stroke:var(--blue);stroke-width:1.5}
+.ln{stroke:var(--mut);stroke-width:1.6;fill:none}
+.fl{stroke:var(--blue);stroke-width:2;fill:none}
+.rp{stroke:var(--red);stroke-width:3;fill:none}
+.dash{stroke-dasharray:5 4}
+.lbl{font-size:12.5px;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+.mb{fill:var(--blue)}.mm{fill:var(--mut)}.mr{fill:var(--red)}
+.num circle{fill:var(--red)}.num text{fill:#fff;font-weight:700;font-size:13px;text-anchor:middle}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13em),1fr));gap:14px 24px;margin:22px 0 0;padding:0;list-style:none;counter-reset:s}
+.steps li{counter-increment:s;padding-left:38px;position:relative;font-size:15px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:26px;height:26px;border-radius:50%;background:var(--red);color:#fff;font-weight:700;font-size:13px;display:grid;place-items:center}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mut);font-weight:600;border-bottom:2px solid var(--ink);padding:8px 10px}
+td{border-bottom:1px solid var(--line);padding:10px;vertical-align:top}
+td:first-child{font-weight:600}
+.tag{display:inline-block;padding:2px 8px;border-radius:4px;font-size:13px;font-weight:700;color:light-dark(#fff,#0f1216)}
+.A{background:var(--mut)}.O{background:var(--blue)}.E{background:var(--ochre)}.H{background:var(--red)}
+.pill{display:inline-block;padding:1px 9px;border-radius:12px;font-size:13px;font-weight:600;border:1.5px solid}
+.new{color:var(--red);font-weight:600}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.92em;background:var(--card);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px 40px}
+@media(max-width:800px){.two{grid-template-columns:minmax(0,1fr)}}
+.two p{margin:0 0 8px}
+footer{color:var(--mut);font-size:14px}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mut);font-weight:600;font-size:12px}}
+@media(prefers-reduced-motion:no-preference){.trace{stroke-dasharray:9 6;animation:flow 1.2s linear infinite}@keyframes flow{to{stroke-dashoffset:-30}}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mb"/></marker>
+<marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mm"/></marker>
+<marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mr"/></marker>
+</defs></svg>
+
+<header class="band"><div class="wrap">
+<h1>The Nabd hospital core, explained simply</h1>
+<p>Each department of the hospital runs its own small web app (FastAPI + SQLite). Every second, each app copies the new changes from the others. So if one department or a cable goes down, everyone else keeps working. Our job: finish these apps, then build the screens staff will use.</p>
+</div></header>
+
+<nav><div class="scroll">
+<a href="#big">The big picture</a><a href="#words">5 words to know</a><a href="#cut">When a cable is cut</a><a href="#rules">The 4 rules</a><a href="#code">Where in the code</a><a href="#plan">Our plan</a><a href="#ui">UI phase</a>
+</div></nav>
+
+<section class="band" id="big"><div class="wrap">
+<h2>The big picture: screens, department apps, network</h2>
+<p class="lead">Three layers, top to bottom. The red path follows one click: an ER nurse puts a patient in bed 5, and the ward sees it about a second later.</p>
+<figure><div class="scroll">
+<svg class="d" viewBox="0 0 1350 610" role="img" aria-label="Top: six browser screens, one per department, to build in the UI phase. Middle: six department apps, each with its own SQLite database, already in the repo. Bottom: the hospital network that copies new events between apps every second. A red path traces one click from the Admission screen to the Ward screen.">
+<rect x="0" y="50" width="1350" height="136" style="fill:color-mix(in srgb,var(--red) 7%,var(--bg))"/>
+<rect x="0" y="206" width="1350" height="190" style="fill:var(--card)"/>
+<text class="t" x="16" y="104" style="font-size:16px">Screens</text><text x="16" y="124" style="font-size:13px;font-weight:600;fill:var(--red)">UI phase,</text><text class="s" x="16" y="142">we build these</text>
+<text class="t" x="16" y="290" style="font-size:16px">Department</text><text class="t" x="16" y="310" style="font-size:16px">apps</text><text class="s" x="16" y="330">already in the repo</text>
+<text class="t" x="16" y="458" style="font-size:16px">Network</text><text class="s" x="16" y="476">hospital LAN</text>
+<g id="cols"></g>
+<rect class="bus" x="174" y="420" width="1160" height="66" rx="33"/>
+<text class="t" x="754" y="448" text-anchor="middle">Hospital network (LAN)</text>
+<text class="k" x="754" y="470" text-anchor="middle">Every second, each app asks the others “anything new?” and copies the new events</text>
+<rect x="1154" y="520" width="180" height="76" rx="10" class="dash" style="fill:none;stroke:var(--mut);stroke-width:1.5"/>
+<text class="t" x="1244" y="548" text-anchor="middle">Gateway</text><text class="s" x="1244" y="568" text-anchor="middle">to other hospitals</text><text class="s" x="1244" y="586" text-anchor="middle">not our part</text>
+<path class="ln dash" d="M1244 487V518" marker-end="url(#am)"/>
+<path class="rp trace" d="M240 373V462H436V376" marker-end="url(#ar)"/>
+<path class="rp trace" d="M436 235V174" marker-end="url(#ar)"/>
+<g class="num"><circle cx="336" cy="110" r="11"/><text x="336" y="115">1</text><circle cx="336" cy="262" r="11"/><text x="336" y="267">2</text><circle cx="338" cy="462" r="11"/><text x="338" y="467">3</text><circle cx="532" cy="262" r="11"/><text x="532" y="267">4</text><circle cx="532" cy="110" r="11"/><text x="532" y="115">5</text></g>
+</svg></div></figure>
+<ol class="steps">
+<li>The ER nurse clicks <strong>Assign bed 5</strong> on the Admission screen. The browser sends <code>POST /commands</code>.</li>
+<li>The Admission app checks the rules (is she allowed? is bed 5 free and in the ER's quota?) and saves an <em>event</em> in <code>admission.sqlite</code>.</li>
+<li>Within a second, the Ward app asks Admission “anything new?” and copies the event.</li>
+<li>The Ward app applies it to its own database: bed 5 is now taken in <code>ward.sqlite</code> too.</li>
+<li>The Ward board screen refreshes and shows bed 5 as taken.</li>
+</ol>
+</div></section>
+
+<section class="band" id="words"><div class="wrap">
+<h2>Five words you need, with everyday examples</h2>
+<p class="lead">That's all the distributed-systems theory the core needs. Think of a WhatsApp group where every phone keeps the whole chat.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Word</th><th>What it means here</th><th>Like…</th></tr></thead>
+<tbody>
+<tr><td>Event</td><td>One thing that happened (“bed 5 given to Karim”), saved forever. We never edit old events; a correction is a new event.</td><td>A sent message in a group chat</td></tr>
+<tr><td>Sync (replication)</td><td>Each app copies the new events of the others every second. Each event has a unique id, so a copy is never saved twice.</td><td>Your phone downloading messages when signal comes back</td></tr>
+<tr><td>Owner</td><td>The one department allowed to change a record. The lab owns results; everyone else gets a read-only copy.</td><td>A shared file where only its owner can edit</td></tr>
+<tr><td>Stale</td><td>A copy that may be out of date because its owner can't be reached. The screen shows its age.</td><td>“Last seen 5 minutes ago”</td></tr>
+<tr><td>Parked</td><td>An event that arrived too early (a result before its order). It waits and is applied by itself when the order arrives.</td><td>A reply arriving before the message it answers</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band" id="cut"><div class="wrap">
+<h2>When a cable is cut, both sides keep working</h2>
+<p class="lead">This is what the judges want to see. Nothing is lost, and nothing is saved twice.</p>
+<figure><div class="scroll">
+<svg class="d" id="cutfig" viewBox="0 0 1200 270" role="img" aria-label="Three frames. Normal: Admission and Ward both have 12 events. Cable cut: both keep working, Admission reaches 15 events and Ward 13, each sees the other's data as 40 seconds old. Cable back: both copy what they missed and have the same 16 events."></svg></div>
+<figcaption>12 shared events + 3 new at Admission + 1 new at the Ward = 16 on both sides after reconnecting.</figcaption></figure>
+</div></section>
+
+<section class="band" id="rules"><div class="wrap">
+<h2>The 4 rules: “can I still do this when the network is down?”</h2>
+<p class="lead">Every button in the hospital has one of these rules attached, in <code>catalog.py</code>. When someone clicks, <code>store.py</code> checks the rule and says yes or no.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Rule</th><th>Answer</th><th>Example</th></tr></thead>
+<tbody>
+<tr><td><span class="tag A">APPEND</span></td><td>Yes, always. Adding something new hurts nobody.</td><td>A nurse records blood pressure</td></tr>
+<tr><td><span class="tag O">OWNER</span></td><td>Yes, if it's your record. Others only read it.</td><td>Only the lab writes lab results</td></tr>
+<tr><td><span class="tag E">ESCROW</span></td><td>Yes, but only with what you were given.</td><td>The ER uses its 2 reserved beds, not any bed</td></tr>
+<tr><td><span class="tag H">HOLD</span></td><td>No, it waits for the network or a person.</td><td>Sending a file to another hospital</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band" id="code"><div class="wrap">
+<h2>Where it lives in the code, in web-developer words</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>File</th><th>In web-dev words</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>nabd/shared/catalog.py</code></td><td>Config: all actions and permissions</td><td>Lists every operation, which role may do it, its rule, and what each role may read</td></tr>
+<tr><td><code>nabd/core/rules.py</code></td><td>Validation (like a controller)</td><td>Turns a click into an event: checks the role, creates ids, checks required fields</td></tr>
+<tr><td><code>nabd/core/store.py</code></td><td>Database layer + sync logic</td><td>Saves events, keeps the current state, enforces owner/quota rules, audit log</td></tr>
+<tr><td><code>nabd/core/app.py</code></td><td>FastAPI routes + a background thread</td><td>The HTTP API the screens call, plus the loop that copies events from other apps</td></tr>
+<tr><td><code>scripts/nabd.py</code></td><td>Dev launcher</td><td>Starts every app, and cuts or reconnects them for the demo</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band" id="plan"><div class="wrap">
+<h2>Our plan, step by step</h2>
+<p class="lead">Two people: <strong>A</strong> works on the backend rules, <strong>B</strong> works on the API and screens. From step 3, both work on the UI.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Step</th><th>Goal</th><th>Tasks</th><th>Done when</th></tr></thead>
+<tbody>
+<tr><td>1. Understand and run</td><td>Both of us can explain one click end to end</td><td>Run tests and the demo (WSL or Docker on Windows). Read catalog → rules → store → app.</td><td>Each can draw the big picture from memory</td></tr>
+<tr><td>2. Finish the backend</td><td>Every operation the brief names works</td><td>A: discharge frees the bed, specimen and imaging status, dispense linked to prescription, maternity. B: <code>/worklist</code>, login, patient search, patient timeline endpoint.</td><td>New tests pass; the demo still runs</td></tr>
+<tr><td>3. Build the UI</td><td>Staff can do the journey with clicks, not scripts</td><td>Screens per department, status bar, French and Arabic. Details below.</td><td>The chest-pain journey works fully in the browser</td></tr>
+<tr><td>4. Outage demo</td><td>Show it survives failures</td><td>Control panel to cut and reconnect, recovery times saved, backup and restore script.</td><td>Cut, keep working, reconnect, same data everywhere</td></tr>
+<tr><td>5. Hand-in</td><td>Judges can install and understand it</td><td>Privacy audit for our part, README steps, our section of the 4-page document, video scenes.</td><td>A teammate installs it using only the README</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band" id="ui"><div class="wrap">
+<h2>The UI phase: one web app, served by every department</h2>
+<div class="two">
+<div><p><strong>The key choice:</strong> we build the frontend once (for example React + Vite), then each department app serves the built files itself with FastAPI's <code>StaticFiles</code>. The ward PC opens <code>http://ward-pc:8102/</code> and gets the screens from the ward app.</p>
+<p>So the screens work even when the rest of the hospital is down. No internet and no CDN: fonts and libraries are bundled.</p></div>
+<div><p><strong>Simple data loading:</strong> each screen polls its own department app every 2 seconds. Every click sends a <code>command_id</code> (a random id), so a double click or a retry never saves twice.</p>
+<p><strong>Languages:</strong> French and Arabic from day one. Arabic switches the page to <code>dir="rtl"</code>.</p></div>
+</div>
+
+<h3>What the Admission desk screen could look like</h3>
+<figure><div class="scroll">
+<svg class="d" id="wire" viewBox="0 0 1000 560" role="img" aria-label="Mock-up of the Admission desk screen: top bar with hospital, user and language; status strip showing the ward unreachable for 40 seconds; patient list on the left; patient card with action buttons, bed quota, lab result and a timeline with fresh, stale and pending badges."></svg></div>
+<figcaption>Synthetic patients. The status strip and the badges are what makes this a “works offline” UI: staff always see what is fresh, what is old and what is still waiting.</figcaption></figure>
+
+<h3>Every screen must show these 4 states</h3>
+<div class="scroll"><table class="stack">
+<thead><tr><th>State</th><th>When</th><th>How to show it</th><th>From the API</th></tr></thead>
+<tbody>
+<tr><td><span class="pill" style="color:var(--blue)">Fresh</span></td><td>Normal</td><td>No badge</td><td><code>freshness.stale = false</code></td></tr>
+<tr><td><span class="pill" style="color:var(--mut)">Old copy · 40 s</span></td><td>The owner department can't be reached</td><td>Grey badge with its age; editing it is disabled</td><td><code>freshness.stale = true</code>, <code>last_heard_from_owner_s</code></td></tr>
+<tr><td><span class="pill" style="color:var(--ochre)">Pending</span></td><td>A HOLD action waits (referral, merge)</td><td>Yellow badge “waiting for gateway”</td><td><code>status: "held"</code>, Task <code>status: "requested"</code></td></tr>
+<tr><td><span class="pill" style="color:var(--red)">Refused</span></td><td>A rule said no</td><td>Red message with the reason, in plain words</td><td>HTTP 403 / 409 / 422 <code>detail</code></td></tr>
+</tbody></table></div>
+
+<h3>Screens and the API each one calls</h3>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Screen</th><th>Used by</th><th>Shows</th><th>Buttons</th><th>API</th></tr></thead>
+<tbody id="screens"></tbody></table></div>
+<p style="margin-top:14px">Items in <span class="new">red</span> don't exist yet in the backend: we add them in step 2.</p>
+</div></section>
+
+<footer class="band"><div class="wrap">Based on commit <code>cbdf48f</code> of the devfest26-nabd repository. All patients and staff shown are synthetic.</div></footer>
+
+<script>{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* big picture columns */
+const D=[['Admission desk','reception, ER staff','Admission & ER','8101','admission'],['Ward board','nurses, ward doctors','Wards & beds','8102','ward'],
+['Lab bench','technician, biologist','Laboratory','8103','lab'],['Pharmacy','pharmacist','Pharmacy','8104','pharmacy'],
+['Surgery planner','surgeon, OR coordinator','Operating theatre','8105','surgery'],['Radiology','radiographer, radiologist','Radiology','8106','radiology']];
+let g='';
+D.forEach(([sc,who,app,port,db],i)=>{const x=174+i*196,cx=x+90;
+g+=`<rect class="box" x="${x}" y="70" width="180" height="100" rx="8"/><rect x="${x+1}" y="71" width="178" height="18" rx="7" style="fill:var(--card)"/>`;
+g+=[12,22,32].map(d=>`<circle cx="${x+d}" cy="80" r="3" style="fill:var(--line)"/>`).join('');
+g+=`<text class="t" x="${cx}" y="122" text-anchor="middle">${esc(sc)}</text><text class="s" x="${cx}" y="144" text-anchor="middle">${esc(who)}</text>`;
+g+=`<path class="fl" d="M${cx} 172V234" marker-start="url(#ab)" marker-end="url(#ab)"/>`;
+g+=`<rect class="box" x="${x}" y="236" width="180" height="136" rx="8"/><text class="t" x="${x+14}" y="266">${esc(app)}</text><text class="s" x="${x+14}" y="286">FastAPI · port ${port}</text>`;
+g+=`<path class="db" d="M${x+14} 308v22a14 5 0 0 0 28 0v-22"/><ellipse class="db" cx="${x+28}" cy="308" rx="14" ry="5"/><text class="m" x="${x+50}" y="328">${db}.sqlite</text>`;
+g+=`<text class="s" x="${x+14}" y="360">rules + sync inside</text>`;
+g+=`<path class="fl" d="M${cx} 374V418" marker-start="url(#ab)" marker-end="url(#ab)"/>`;});
+g+=`<text class="lbl" x="272" y="207">HTTP</text>`;
+document.getElementById('cols').innerHTML=g;
+/* cable cut frames */
+const F=[['1. Normal',['12 events','all fresh'],['12 events','all fresh'],'ok','Both copy each other every second','same 12 events on both'],
+['2. Cable cut',['still works','+3 events = 15','sees ward data','as 40 s old'],['still works','+1 event = 13','sees ER data','as 40 s old'],'cut','Each side keeps working alone','new events wait on their side'],
+['3. Cable back',['16 events','fresh again'],['16 events','fresh again'],'ok','Each copies what it missed','same 16 events, no duplicates']];
+let c='';
+F.forEach(([title,a,w,link,c1,c2],i)=>{const x=10+i*400;
+c+=`<rect x="${x}" y="10" width="380" height="250" rx="10" style="fill:var(--card)"/><text class="t" x="${x+20}" y="40" style="font-size:16px">${title}</text>`;
+[[a,'Admission',x+20],[w,'Ward',x+220]].forEach(([lines,name,bx])=>{
+c+=`<rect class="box" x="${bx}" y="58" width="140" height="132" rx="8" style="stroke:${link==='cut'?'var(--red)':'var(--line)'}"/><text class="t" x="${bx+14}" y="84" style="font-size:14px">${name}</text>`;
+lines.forEach((l,j)=>{c+=`<text class="${j?'s':'k'}" x="${bx+14}" y="${108+j*20}">${esc(l)}</text>`;});});
+if(link==='ok')c+=`<path class="fl" d="M${x+162} 124H${x+218}" marker-start="url(#ab)" marker-end="url(#ab)"/>`;
+else c+=`<path d="M${x+162} 124H${x+182}M${x+198} 124H${x+218}" style="stroke:var(--red);stroke-width:2.5"/><path d="M${x+184} 116l12 16M${x+196} 116l-12 16" style="stroke:var(--red);stroke-width:2.5"/>`;
+c+=`<text class="k" x="${x+190}" y="222" text-anchor="middle" style="font-weight:600">${c1}</text><text class="s" x="${x+190}" y="242" text-anchor="middle">${c2}</text>`;});
+document.getElementById('cutfig').innerHTML=c;
+/* wireframe */
+let w=`<rect x="1" y="1" width="998" height="558" rx="10" style="fill:var(--bg);stroke:var(--line);stroke-width:1.5"/>
+<path d="M1 52V11a10 10 0 0 1 10-10H989a10 10 0 0 1 10 10V52z" style="fill:var(--band)"/>
+<text x="20" y="32" style="fill:#fff;font-weight:700;font-size:16px">Nabd · CHU A · Admission &amp; ER</text>
+<text x="980" y="32" text-anchor="end" style="fill:#fff;font-size:14px">Yacine (ER nurse) · FR | ع</text>
+<rect x="1" y="52" width="998" height="36" style="fill:var(--card)"/>
+<circle cx="24" cy="70" r="6" style="fill:var(--blue)"/><text class="k" x="36" y="75">Lab, pharmacy, surgery, radiology: connected</text>
+<circle cx="420" cy="70" r="6" style="fill:var(--red)"/><text class="k" x="432" y="75" style="font-weight:600">Ward: no contact for 40 s</text>
+<text x="980" y="75" text-anchor="end" style="font-size:13px;font-weight:600;fill:var(--ochre)">1 pending</text>
+<path d="M300 88V559" class="ln" style="stroke:var(--line)"/>
+<rect x="16" y="104" width="268" height="36" rx="6" class="box"/><text class="s" x="28" y="127">Search name or national ID</text>`;
+[['Benali Karim · 64','ER · triage 2',1],['Haddad Samira · 47','waiting room',0],['Meziane Omar · 8','ward 3 · old copy',0]].forEach(([n,s,sel],i)=>{const y=156+i*52;
+w+=`<rect x="16" y="${y}" width="268" height="42" rx="6" style="fill:${sel?'color-mix(in srgb,var(--blue) 10%,var(--bg))':'var(--bg)'};stroke:${sel?'var(--blue)':'var(--line)'};stroke-width:1.5"/><text class="k" x="28" y="${y+18}" style="font-weight:600">${n}</text><text class="s" x="28" y="${y+34}">${s}</text>`;});
+w+=`<rect x="16" y="500" width="268" height="40" rx="6" style="fill:var(--blue)"/><text x="150" y="525" text-anchor="middle" style="fill:light-dark(#fff,#0f1216);font-weight:700;font-size:14px">+ Register patient</text>
+<text x="336" y="132" style="font-size:22px;font-weight:700;fill:var(--ink)">Karim Benali</text>
+<text class="s" x="336" y="156">Male · born 1962-04-11 · encounter open (owner: Admission)</text>`;
+[['Triage',76],['Assign bed',100],['Order lab test',120],['Order imaging',116],['Hand over',96],['Refer',70]].reduce((x,[t,wd])=>{
+w+=`<rect x="${x}" y="176" width="${wd}" height="38" rx="6" style="fill:var(--bg);stroke:${t==='Refer'?'var(--red)':'var(--ink)'};stroke-width:1.5"/><text class="k" x="${x+wd/2}" y="200" text-anchor="middle" style="font-weight:600">${t}</text>`;return x+wd+8;},336);
+w+=`<rect x="336" y="232" width="300" height="68" rx="8" style="fill:var(--bg);stroke:var(--ochre);stroke-width:1.5"/><text class="k" x="348" y="254" style="font-weight:600">ER bed quota (from the ward)</text>
+<rect x="348" y="264" width="120" height="26" rx="13" style="fill:none;stroke:var(--ochre)"/><text class="k" x="408" y="282" text-anchor="middle">bed-5 free</text>
+<rect x="478" y="264" width="120" height="26" rx="13" style="fill:none;stroke:var(--ochre)"/><text class="k" x="538" y="282" text-anchor="middle">bed-6 free</text>
+<rect x="652" y="232" width="332" height="68" rx="8" style="fill:var(--bg);stroke:var(--line);stroke-width:1.5"/><text class="k" x="664" y="256" style="font-weight:700">Troponin I · 412 ng/L</text><text class="s" x="664" y="280">verified by the biologist · fresh</text>
+<text class="t" x="336" y="336">Timeline</text>`;
+[['09:12','Registered by Yacine (ER nurse)',''],['09:14','Triage level 2, very urgent',''],['09:20','Troponin ordered','fresh','var(--blue)'],['09:41','Handed over to the ward','ward copy · 40 s old','var(--mut)'],['09:43','Referral to CHU B','pending · waiting for gateway','var(--ochre)']].forEach(([t,txt,b,col],i)=>{const y=362+i*38;
+w+=`<text class="s" x="336" y="${y+5}">${t}</text><text class="k" x="392" y="${y+5}">${txt}</text>`;
+if(b)w+=`<rect x="760" y="${y-12}" width="220" height="24" rx="12" style="fill:none;stroke:${col};stroke-width:1.5"/><text x="870" y="${y+4}" text-anchor="middle" style="font-size:12px;font-weight:600;fill:${col}">${b}</text>`;
+w+=`<path d="M336 ${y+19}H984" style="stroke:var(--line)"/>`;});
+document.getElementById('wire').innerHTML=w;
+/* screens table */
+const S=[['Login','everyone','pick user, password or PIN','Sign in','<span class="new">POST /login</span>'],
+['Admission desk','reception, ER nurse and doctor','patient search, patient card, ER bed quota, timeline','Register, open encounter, triage, assign bed, order lab or imaging, hand over, refer','POST /commands · GET /resources/Patient · GET /escrow · GET /patients/duplicates · <span class="new">patient search</span>'],
+['Ward board','ward nurse and doctor','bed grid, patients in care, drug quota','Vitals, note, give drug, discharge, release bed, reserve beds for the ER','GET /escrow · GET /resources/Encounter · POST /commands'],
+['Lab bench','technician, biologist','orders to do, results to verify','Collect specimen, enter result, verify','POST /commands · <span class="new">GET /worklist</span>'],
+['Pharmacy','pharmacist','stock, ward quotas, prescriptions to dispense','Receive stock, dispense, give quota to a ward','GET /escrow · GET /resources/MedicationRequest · POST /commands'],
+['Surgery planner','surgeon, OR coordinator','OR slots, surgery requests, checklist','Book slot, readiness, hand over to ward','GET /escrow · POST /commands · <span class="new">GET /worklist</span>'],
+['Radiology','radiographer, radiologist','exam requests, schedule','Schedule exam, release report','POST /commands · <span class="new">GET /worklist</span>'],
+['On every screen','everyone','status strip, patient timeline','none','GET /status · GET /resources/{type}/{id}/history · <span class="new">patient timeline</span>'],
+['Demo control panel','the presenter','all apps: connected or cut, pending, parked','Cut and reconnect a department','POST /admin/network · GET /status']];
+document.getElementById('screens').innerHTML=S.map(r=>'<tr>'+r.map((c,i)=>`<td>${i===4?c:esc(c)}</td>`).join('')+'</tr>').join('');
+}</script>
+</body>
+</html>

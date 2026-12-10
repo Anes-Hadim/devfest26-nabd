@@ -9,6 +9,7 @@
     python scripts/nabd.py restore H-A/lab  # SIGCONT
     python scripts/nabd.py kill gw:H-A      # crash a gateway (hospital A offline to peers)
     python scripts/nabd.py start gw:H-A     # bring it back
+    python scripts/nabd.py rebuild H-A/ward # destroy the ward's database, restart it empty, time the recovery
     python scripts/nabd.py stop             # stop everything
     python scripts/nabd.py reset            # stop + delete data (keeps keys)
     python scripts/nabd.py demo             # reset + start + run the full journey (repeatable)
@@ -90,15 +91,56 @@ def start(name=None):
 
 
 def wait_ready(names, timeout=20):
+    """Wait until each service answers and, for departments, has finished
+    copying the other departments' events (it refuses commands until then)."""
     svcs, t0 = services(), time.time()
     for n in names:
         while time.time() - t0 < timeout:
             try:
-                httpx.get(svcs[n]["url"] + "/status", timeout=1)
-                break
+                if not httpx.get(svcs[n]["url"] + "/status", timeout=1).json().get("recovering"):
+                    break
             except Exception:
-                time.sleep(0.3)
+                pass
+            time.sleep(0.3)
     status()
+
+
+def rebuild(name, timeout=60):
+    """Simulate a destroyed department PC: stop it, move its database away,
+    start it empty, and time how long it takes to copy everything back."""
+    svcs = services()
+    if name not in svcs or name.startswith("gw:"):
+        sys.exit("rebuild takes one department, e.g. H-A/ward")
+    hospital, dept = name.split("/")
+    signal_to(name, signal.SIGTERM, forget=True)
+    data = os.path.join(ROOT, "data", hospital)
+    graveyard = os.path.join(data, f"destroyed-{dept}-{int(time.time())}")
+    os.makedirs(graveyard)
+    for suffix in ("", "-wal", "-shm"):  # moved, not deleted: keep it for inspection
+        f = os.path.join(data, f"{dept}.sqlite{suffix}")
+        if os.path.exists(f):
+            shutil.move(f, graveyard)
+    print(f"  {name}: database moved to {os.path.relpath(graveyard, ROOT)} (department is now empty)")
+    t0 = time.time()
+    start(name)
+    peers = [s["url"] for n, s in svcs.items() if n.startswith(hospital + "/") and n != name]
+    while time.time() - t0 < timeout:
+        try:
+            me = httpx.get(svcs[name]["url"] + "/status", timeout=2).json()
+            fps = set()
+            for url in peers:
+                try:
+                    fps.add(httpx.get(url + "/status", timeout=2).json()["fingerprint"])
+                except Exception:
+                    pass  # a peer that is down simply doesn't vote
+            if not me["recovering"] and me["fingerprint"] in fps:
+                print(f"  {name}: rebuilt {me['events']} events in {time.time() - t0:.1f}s, "
+                      f"fingerprint {me['fingerprint']} matches the other departments")
+                return
+        except Exception:
+            pass
+        time.sleep(0.5)
+    sys.exit(f"{name}: not rebuilt after {timeout}s (see `status` and data/logs)")
 
 
 def signal_to(name, sig, forget=False):
@@ -155,6 +197,8 @@ if __name__ == "__main__":
         network(arg, False)
     elif cmd == "status":
         status()
+    elif cmd == "rebuild":
+        rebuild(arg)
     elif cmd == "reset":
         signal_to(None, signal.SIGCONT); signal_to(None, signal.SIGTERM, forget=True)
         for h in HOSPITALS:
