@@ -108,3 +108,39 @@ def test_shamir_threshold_and_sealing():
     dk, blob = crypto.encrypt_document(b"{}", b"r1|1")
     with pytest.raises(Exception):
         crypto.decrypt_document(dk, blob, b"r2|1")                           # ciphertext bound to its record
+
+
+def test_secondary_participant_gate(net, tmp_path):
+    """The gateway refuses learner entries before consensus: not enrolled, a hospital
+    pretending to be a learner, a forged signature, or a kind outside its rights."""
+    from nabd.gateway.node import Gateway, OfflineLedger
+    keys, g = net
+    for o, m in g["members"].items():
+        m.setdefault("raft", f"127.0.0.1:{9900 + len(o)}")
+    s = IndexState(g)
+    gw = Gateway("H-A", g, keys["H-A"], str(tmp_path), None, {}, start_raft=False)
+    gw.ledger = OfflineLedger(s)
+    gw.check_learner_entry(entry(keys, "LAB-X", "access.request", {"request_id": "q", "record_id": "r1"}))
+    ph = crypto.generate_keys()
+    s.apply(entry(keys, "H-A", "member.propose", {"org": "PH-Y", "sign_pub": ph["sign_pub"], "box_pub": ph["box_pub"],
+                                                  "voting": False}))
+    keys["PH-Y"] = ph
+    with pytest.raises(PermissionError, match="not enrolled"):            # proposed, not yet approved
+        gw.check_learner_entry(entry(keys, "PH-Y", "access.request", {"request_id": "q", "record_id": "r1"}))
+    with pytest.raises(PermissionError, match="not a secondary"):          # hospitals use the peer path
+        gw.check_learner_entry(entry(keys, "H-B", "access.request", {"request_id": "q", "record_id": "r1"}))
+    forged = entry(keys, "LAB-X", "access.request", {"request_id": "q", "record_id": "r1"})
+    forged["body"]["record_id"] = "r2"
+    with pytest.raises(PermissionError, match="bad signature"):
+        gw.check_learner_entry(forged)
+    with pytest.raises(PermissionError, match="may not propose"):
+        gw.check_learner_entry(entry(keys, "LAB-X", "identity.merge", {"keep": "a", "merge": "b"}))
+
+
+def test_learner_cannot_break_glass(net):
+    keys, g = net
+    s = IndexState(g)
+    s.apply(put(keys))
+    r = s.apply(entry(keys, "LAB-X", "access.request", {"request_id": "q1", "record_id": "r1", "purpose": "emergency"},
+                      role="er_physician"))
+    assert r["status"] == "denied"                                           # emergency access is for hospitals only

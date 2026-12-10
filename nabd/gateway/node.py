@@ -27,6 +27,7 @@ import httpx
 from nabd.gateway import crypto
 from nabd.gateway.ledger import IndexLedger, NoQuorum
 from nabd.gateway.state import PHYSICIAN_ROLES, IndexState
+from nabd.shared.catalog import can_read
 from nabd.shared.hlc import HLC
 from nabd.shared.util import canonical, new_id, sha256_hex
 
@@ -41,6 +42,8 @@ CREATE TABLE IF NOT EXISTS outbox (job_id TEXT PRIMARY KEY, kind TEXT NOT NULL, 
 CREATE TABLE IF NOT EXISTS gpid_map (local_patient TEXT PRIMARY KEY, gpid TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS bridge (dept TEXT PRIMARY KEY, cursor INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS bridged_tasks (task_id TEXT PRIMARY KEY, job_id TEXT);
+CREATE TABLE IF NOT EXISTS accepted (record_id TEXT PRIMARY KEY, local_patient TEXT, encounter_id TEXT,
+                                     accepted_by TEXT, accepted_at REAL);
 """
 
 
@@ -332,12 +335,117 @@ class Gateway:
         plaintext = crypto.decrypt_document(key, blob, f"{record_id}|{version}".encode())
         if sha256_hex(plaintext) != meta["content_hash"]:
             return {"granted": True, "readable": False, "reason": "content hash mismatch (tampering?)"}
-        return {"granted": True, "readable": True, "document": json.loads(plaintext),
+        # Minimum necessary: the grant is per record, but each reader only sees
+        # the resource types their role may read (an admission officer gets the
+        # demographics and the referral, not the troponin value).
+        doc = json.loads(plaintext)
+        withheld = []
+        if doc.get("resourceType") == "Bundle" and user["role"] != "gateway":
+            kept = []
+            for e in doc.get("entry", []):
+                rt = e.get("resource", {}).get("resourceType")
+                if can_read(user["role"], rt):
+                    kept.append(e)
+                else:
+                    withheld.append(rt)
+            doc = dict(doc, entry=kept)
+        return {"granted": True, "readable": True, "document": doc, "withheld_for_role": sorted(set(withheld)),
                 "provenance": {"record_id": record_id, "version": version, "origin": rec["owner"],
                                "author": meta["author"], "published_at": meta["ts"], "content_hash": meta["content_hash"]},
                 "key_shares_from": sources, "audit_height": result["height"],
                 "break_glass": self.state.decisions[request_id].get("break_glass", False),
                 "elapsed_ms": int((time.time() - t0) * 1000)}
+
+    # ------------------------------------------- secondary participants
+    def check_learner_entry(self, entry: dict) -> dict:
+        """Gate for entries signed by a clinic / lab / pharmacy (non-voting).
+        Checked here, before consensus, so unsigned junk never reaches the log;
+        every hospital re-checks the same signature when it applies the entry."""
+        m = self.state.members.get(entry.get("org", ""))
+        if not m or m.get("voting"):
+            raise PermissionError("not a secondary participant of this network")
+        if m["status"] != "active":
+            raise PermissionError(f"{entry['org']} is not enrolled yet (status: {m['status']})")
+        if not crypto.verify(m["sign_pub"], IndexState.signing_bytes(entry), entry.get("sig", "")):
+            raise PermissionError("bad signature")
+        if entry.get("kind") not in ("access.request", "record.put", "identity.link"):
+            raise PermissionError(f"secondary participants may not propose {entry.get('kind')}")
+        return m
+
+    def learner_access(self, entry: dict) -> dict:
+        """A secondary participant asks to read a record. The decision is made by
+        the shared index exactly as for hospitals; if granted we return only what
+        it needs to fetch the key shares and ciphertext from the hospitals."""
+        self.check_learner_entry(entry)
+        if entry["kind"] != "access.request":
+            raise PermissionError("expected access.request")
+        result = self.ledger.propose(entry)
+        out = {"granted": result["status"] == "granted", "reason": result.get("reason"),
+               "audit_height": result.get("height")}
+        if out["granted"]:
+            rec = self.state.records[entry["body"]["record_id"]]
+            meta = rec["versions"][str(result["version"])]
+            out.update(version=result["version"], origin=rec["owner"], share_holders=meta["share_holders"],
+                       threshold=meta["threshold"], blob_id=meta["blob_id"], content_hash=meta["content_hash"],
+                       holders_http={h: self.member(h)["http"] for h in meta["share_holders"]})
+        return out
+
+    # --------------------------------------------- receiving a referral
+    def accept_referral(self, record_id: str, user: dict, bearer: str) -> dict:
+        """Admissions desk of the RECEIVING hospital accepts an incoming referral:
+        read it (audited, key shares), then create the patient and a planned
+        encounter in our own admission department, acting as that officer.
+        Idempotent: accepting twice returns the same local ids."""
+        row = self.db.execute("SELECT * FROM accepted WHERE record_id=?", (record_id,)).fetchone()
+        if row and row["encounter_id"]:
+            return {"status": "already accepted", "record_id": record_id, "local_patient": row["local_patient"],
+                    "encounter": row["encounter_id"]}
+        dept = self.topology.get("departments", {}).get("admission")
+        if not dept:
+            raise LookupError("this site has no admission department")
+        r = self.access(record_id, "referral", user)
+        if not r.get("readable"):
+            return {"status": "not readable", "reason": r.get("reason"), "audit_height": r.get("audit_height")}
+        entries = [e["resource"] for e in r["document"]["entry"]]
+        patient = next(e for e in entries if e["resourceType"] == "Patient")
+        task = next((e for e in entries if e["resourceType"] == "Task"), {})
+        gpid = self.state.records[record_id]["gpid"]
+        auth = {"Authorization": f"Bearer {bearer}"}
+        origin = r["provenance"]["origin"]
+
+        local_patient = row["local_patient"] if row else None
+        if not local_patient:   # already known here (same global patient)? reuse, never duplicate
+            known = self.db.execute("SELECT local_patient FROM gpid_map WHERE gpid=?", (gpid,)).fetchone()
+            local_patient = known["local_patient"] if known else None
+        if not local_patient:
+            res = {k: patient[k] for k in ("name", "gender", "birthDate") if patient.get(k)}
+            res["identifier"] = list(patient.get("identifier", [])) + [{"system": "urn:nabd:gpid", "value": gpid}]
+            p = self.http.post(f"{dept}/commands", headers=auth, json={
+                "type": "patient.registered", "command_id": f"accept-pat-{record_id}", "resource": res})
+            p.raise_for_status()
+            local_patient = p.json()["resource"]["id"]
+            with self.lock:
+                self.db.execute("INSERT OR REPLACE INTO gpid_map VALUES(?,?)", (local_patient, gpid))
+        with self.lock:
+            self.db.execute("INSERT OR REPLACE INTO accepted VALUES(?,?,?,?,?)",
+                            (record_id, local_patient, None, user["user_id"], time.time()))
+        enc = self.http.post(f"{dept}/commands", headers=auth, json={
+            "type": "encounter.opened", "command_id": f"accept-enc-{record_id}",
+            "resource": {"subject": {"reference": f"Patient/{local_patient}"}, "status": "planned",
+                         "class": {"code": "IMP", "display": "inpatient (incoming referral)"},
+                         "reasonCode": [{"text": next((n["text"] for n in task.get("note", [])), None)
+                                         or task.get("description") or "referral"}],
+                         "identifier": [{"system": "urn:nabd:shared-record", "value": record_id}],
+                         "serviceProvider": {"display": self.org},
+                         "hospitalization": {"origin": {"display": origin}},
+                         "basedOn": [{"display": f"Task/{task.get('id', '?')} at {origin}"}]}})
+        enc.raise_for_status()
+        encounter_id = enc.json()["resource"]["id"]
+        with self.lock:
+            self.db.execute("UPDATE accepted SET encounter_id=? WHERE record_id=?", (encounter_id, record_id))
+        return {"status": "accepted", "record_id": record_id, "origin": origin, "local_patient": local_patient,
+                "encounter": encounter_id, "audit_height": r["audit_height"], "key_shares_from": r["key_shares_from"],
+                "withheld_for_role": r["withheld_for_role"]}
 
     # ---------------------------------------------------------- identity
     def gpid_for(self, local_patient: str, match_keys: list[str], author: dict) -> str:
@@ -391,13 +499,18 @@ class Gateway:
         # Minimum disclosure: the shared Patient carries no raw national id.
         shared_patient = {k: patient.get(k) for k in ("resourceType", "id", "name", "birthDate", "gender")}
         shared_patient["identifier"] = [{"system": "urn:nabd:match", "value": mk} for mk in match_keys]
+        # Clinical text travels ONLY inside the encrypted bundle; the shared index
+        # (readable by every member, pharmacies included) gets a neutral label.
+        clinical = body.get("summary")
+        if clinical:
+            task = dict(task, note=list(task.get("note", [])) + [{"text": clinical}])
         bundle = {"resourceType": "Bundle", "type": "collection",
                   "entry": [{"resource": shared_patient}, {"resource": task}] + entries}
         author = ev["author"]
         gpid = self.gpid_for(pid, match_keys, author)
         policy = {"orgs": [body["to_org"]], "roles": PHYSICIAN_ROLES + ["admission_officer"],
                   "purposes": [body.get("purpose", "referral"), "treatment"]}
-        summary = body.get("summary", f"Referral from {self.org} to {body['to_org']}")
+        summary = f"Referral from {self.org} to {body['to_org']}"
         with self.lock:
             self.db.execute("INSERT OR IGNORE INTO bridged_tasks VALUES(?,?)", (task["id"], None))
         self.publish(bundle, gpid, policy, author, summary, task={"dept_url": url, "task_id": task["id"]})

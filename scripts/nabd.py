@@ -11,6 +11,7 @@
     python scripts/nabd.py start gw:H-A     # bring it back
     python scripts/nabd.py stop             # stop everything
     python scripts/nabd.py reset            # stop + delete data (keeps keys)
+    python scripts/nabd.py demo             # reset + start + run the full journey (repeatable)
 
 Names: "H-A/admission" (a department), "gw:H-A" (a gateway), "H-A" (a whole hospital).
 """
@@ -159,5 +160,12 @@ if __name__ == "__main__":
         for h in HOSPITALS:
             shutil.rmtree(os.path.join(ROOT, "data", h), ignore_errors=True)
         print("data reset (keys kept)")
+    elif cmd == "demo":
+        signal_to(None, signal.SIGCONT); signal_to(None, signal.SIGTERM, forget=True)
+        for h in HOSPITALS:
+            shutil.rmtree(os.path.join(ROOT, "data", h), ignore_errors=True)
+        start(None)
+        sys.stdout.flush()
+        sys.exit(subprocess.call([sys.executable, os.path.join(ROOT, "scripts", "demo_journey.py")]))
     else:
         print(__doc__)
