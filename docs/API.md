@@ -10,7 +10,7 @@ Interactive docs for any running node: `http://127.0.0.1:<port>/docs`.
 |---|---|
 | Department nodes | CHU A `8101` admission, `8102` ward, `8103` lab, `8104` pharmacy, `8105` surgery, `8106` radiology; CHU B `8111`–`8113` (admission, ward, lab); CHU C `8121`–`8122` (admission, ward) |
 | Gateways (one per hospital) | CHU A `8201`, CHU B `8202`, CHU C `8203` |
-| Staff authentication | `Authorization: Bearer <token>`. Demo tokens are `tok-<hospital>-<role>`, for example `tok-H-A-er_nurse`; the core team's login replaces them, and the header stays the same |
+| Staff authentication | `POST /auth/login {"username", "password"}` on any department node (or the gateway, for the privacy officer) returns a session token; send it as `Authorization: Bearer <token>`. The token works on every node of the same hospital for 12 h, even when the LAN is cut. Demo users: user name = `user_id` from `fixtures/users.json` (e.g. `H-A-er_nurse`), password `nabd-demo`. The fixed demo tokens `tok-<hospital>-<role>` keep working until `NABD_ALLOW_DEMO_TOKENS=0` |
 | Admin actions (outage buttons, votes) | Header `X-Nabd-Admin: admin-dev` (set `NABD_ADMIN_TOKEN` in a real install) |
 | Errors | `{"detail": "<plain sentence>"}`. `401` unknown token, `403` role not allowed, `404` not found or not replicated yet, `409` refused by a rule (for example a bed outside your quota), `503` no majority of hospitals reachable |
 | Roles | `admission_officer`, `er_nurse`, `er_physician`, `ward_nurse`, `ward_physician`, `lab_technician`, `lab_biologist`, `pharmacist`, `surgeon`, `or_coordinator`, `radiographer`, `radiologist`, `privacy_officer` |
@@ -22,6 +22,10 @@ A role works only on its own department's node: an ER nurse sends commands to `8
 
 | Method and path | Who | What it is for in the UI |
 |---|---|---|
+| `POST /auth/login` | anyone | Log in: `{"token", "expires_in", "user": {user_id, name, role, hospital}}`; `401` with the reason (wrong password, locked for N s) |
+| `GET /auth/me` | logged in | Who the token belongs to (to restore a session after a page reload) |
+| `GET /worklist` `?include_done=` | staff | The department's home screen: `to_do` (orders this department must perform), `my_orders` (orders it placed, with progress), `patients_here`, `held`, `stale_departments` |
+| `GET /orders/status?patient=` | staff | Fulfilment status of every order of one patient: pharmacy, lab, imaging, surgery |
 | `GET /catalog` | anyone | Build the screens: every operation, its rule, the roles allowed, and what each role may read |
 | `POST /commands` | staff of this department | Do something: register, order, enter a result, assign a bed… One endpoint for every operation |
 | `GET /resources/{type}` `?patient=&status=` | staff whose role may read `{type}` | Lists: patients, encounters, orders, results |
@@ -56,7 +60,35 @@ A role works only on its own department's node: an ER nurse sends commands to `8
 409 {"detail": "bed-1 is controlled by ward, not admission"}
 ```
 
+Operations with extra body fields:
+
+| Operation | Body |
+|---|---|
+| `encounter.transferred` | `to_department` (required); `handover_note` (optional): creates a `Communication` with category `handover`, e.g. surgery → ward post-operative care |
+| `encounter.discharged` | `pool_id` + `unit` (optional): frees the bed in the same transaction; refused as a whole if the bed is not this department's to free |
+| `specimen.sent` | `to_department` (default `lab`): a specimen taken on the ward becomes the lab's |
+| `specimen.status.updated`, `imaging.status.updated` | `resource.id` and `resource.status` required |
+| `bed.assigned` / `bed.released` | `pool_id`, `unit`, `patient_id` |
+
 A referral answers `"status": "held"`: the gateway publishes it within about 2 seconds and the Task turns `completed`, with the shared record id in `output[0].valueString`.
+
+### `GET /worklist` (lab, during the demo)
+
+```json
+{"department": "lab",
+ "to_do": [{"order": {"type": "lab.ordered", "ref": "ServiceRequest/H-A-sr-…", "what": "Troponin I (hs)",
+                      "patient": "H-A-pat-…", "status": "active", "ordered_by": "admission", "ordered_at": "…"},
+            "performed_by": "lab",
+            "progress": [{"step": "specimen collected", "done": false},
+                         {"step": "result entered", "done": false},
+                         {"step": "result verified and released", "done": false}],
+            "next_step": "specimen collected", "done": false}],
+ "my_orders": [], "patients_here": [], "held": [], "isolated": false, "stale_departments": []}
+```
+
+A finished step lists what answered it, if the reader's role may read that type: `"items": [{"ref": "DiagnosticReport/…", "status": "final", "by": "lab"}]`. The steps per order type: lab (specimen, result, verified report), imaging (exam scheduled, report), surgery (room booked, readiness), prescription (dispensed, given). A step links to its order by any reference: `basedOn`, `request` or `authorizingPrescription`. **The UI must set that reference when it creates the step**, or the order never shows as done.
+
+Show `stale_departments` on the screen: a step done in a department we have not heard from shows as not done until it reconnects.
 
 ### `GET /resources/Patient`
 
@@ -101,6 +133,7 @@ Two departments with the same `events` and `fingerprint` hold exactly the same n
 
 | Method and path | Who | What it is for in the UI |
 |---|---|---|
+| `POST /auth/login`, `GET /auth/me` | anyone | Login for staff who work on no department node (privacy officer). Same sessions as the departments |
 | `GET /status` | anyone | Dashboard: leader or follower, majority reachable, shared-log height and head, outbox size |
 | `GET /index/inbox` | staff | Admission desk: records shared with this hospital (incoming referrals) |
 | `POST /referrals/{record_id}/accept` | `admission_officer` | Accept an incoming referral: creates the patient and a planned admission here. Safe to click twice |
@@ -223,14 +256,27 @@ Denied (still `200`, and recorded in the shared log):
 
 | Screen | Calls |
 |---|---|
-| Login and role home | the core team's login, then `GET /catalog` to show only the buttons this role may use |
+| Login and role home | `POST /auth/login` on the department's node, then `GET /catalog` (only the buttons this role may use) and `GET /worklist` (the home screen) |
 | Admission desk (sending side) | `POST /commands` (register, open encounter, triage, referral), `GET /resources/Patient`, `GET /patients/duplicates` |
 | Admission desk (receiving side) | `GET /index/inbox`, `POST /referrals/{id}/accept`, `GET /index/disputes`, `POST /identity/merge` |
 | Bed board | `GET /escrow`, `POST /commands` (`bed.assigned`, `bed.released`, `escrow.granted`) |
-| Lab bench | `GET /resources/ServiceRequest?status=active`, `POST /commands` (`lab.result.entered`, `lab.result.verified`) |
-| Pharmacy | `GET /escrow`, `GET /resources/MedicationRequest`, `POST /commands` (`medication.dispensed`) |
+| Lab bench | `GET /worklist` (`to_do`), `POST /commands` (`specimen.collected`, `specimen.status.updated`, `lab.result.entered`, `lab.result.verified`) |
+| Pharmacy | `GET /worklist`, `GET /escrow`, `POST /commands` (`medication.dispensed` with `authorizingPrescription`) |
+| Radiology / surgery | `GET /worklist`, `POST /commands` (`imaging.scheduled`, `imaging.status.updated`, `imaging.report.released`; `surgery.scheduled`, `surgery.readiness.recorded`, `encounter.transferred` with `handover_note`) |
+| Ward / ER doctor | `GET /worklist` (`my_orders`, `patients_here`), `GET /orders/status?patient=`, `POST /commands` (`encounter.discharged` with the bed) |
 | Doctor reading a shared file | `POST /access` (show provenance and anything withheld) |
 | Privacy officer | `GET /index/break-glass`, `POST /index/break-glass/{id}/review`, `GET /index/log` |
-| Mission control (judges press the buttons) | every `GET /status` (departments and gateways), `POST /admin/network` on a department or gateway, `GET /metrics`, `GET /index/log`, `GET /outbox` |
+| Mission control (judges press the buttons) | `GET /services` and `POST /actions` on the helper (section 4), gateway `GET /status`, `GET /index/log`, `GET /outbox`, `GET /metrics` |
 
-Crash and restart buttons can't be HTTP calls, because the process is gone: mission control runs `python scripts/nabd.py kill gw:H-A` / `start gw:H-A` / `rebuild H-A/ward` (a small local helper, or the presenter's terminal).
+## 4. Mission control helper (port 8300, demo machine only)
+
+Crash and restart can't be calls to the node itself, because the process is gone. `python scripts/control.py` runs a small service on `127.0.0.1:8300` that does it for the dashboard. Every `POST` needs `X-Nabd-Admin`.
+
+| Method and path | What it does |
+|---|---|
+| `GET /services` | All 14 nodes: `name`, `kind` (department / gateway), `hospital`, `state` (`up`, `isolated`, `frozen`, `stopped`) and the node's own `/status` |
+| `POST /actions {"action", "target"}` | `action`: `start`, `stop`, `kill`, `cut` (freeze), `restore`, `isolate`, `reconnect`, `rebuild`. `target`: `H-A/ward`, `gw:H-A` or `H-A` (whole hospital). Returns `{ok, output}`. `rebuild` takes up to 90 s |
+| `POST /drill {"hospital": "H-A"}` | Backup, delete the hospital's data, restore, time the catch-up |
+| `GET /metrics` | Same rows as the gateway's `/metrics` |
+
+Poll `GET /services` every second for the mission-control tiles.

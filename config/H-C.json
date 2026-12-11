@@ -8,5 +8,6 @@
   "hospital": "H-C",
   "lan_token": "lan-H-C-dev",
   "match_secret": "network-match-dev",
-  "stale_after_seconds": 20
+  "stale_after_seconds": 20,
+  "session_secret": "session-H-C-dev"
 }

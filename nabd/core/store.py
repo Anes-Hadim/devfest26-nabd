@@ -204,6 +204,9 @@ class Store:
         # ---- update
         if not cur:
             raise Missing(f"{rtype}/{rid} not replicated yet")
+        if ev["type"] == "encounter.discharged" and (ev.get("body") or {}).get("unit"):
+            # compound command: the bed is freed in the same transaction as the discharge
+            _escrow_apply(self, {**ev, "type": "bed.released"}, origin)
         bypass_owner = spec.safety == HOLD and ev["type"] == "hold.resolved"
         if not bypass_owner and cur["owner"] != origin:
             # Could be a transfer we have not seen yet -> Missing, not Rejected.
@@ -221,6 +224,13 @@ class Store:
                 raise Rejected(f"unknown department {to}")
             owner = to
         self._put(rtype, rid, cur["version"] + 1, owner, data, ev)
+        note = (ev.get("body") or {}).get("handover_note")
+        if ev["type"] == "encounter.transferred" and note:
+            # the handover note travels with the ownership change (same transaction, deterministic id)
+            self._put("Communication", f"{rid}-handover-v{cur['version'] + 1}", 1, origin, {
+                "status": "completed", "category": [{"text": "handover"}], "subject": data.get("subject"),
+                "encounter": {"reference": f"Encounter/{rid}"}, "recipient": [{"display": owner}],
+                "payload": [{"contentString": str(note)}]}, ev)
 
     def _put(self, rtype, rid, version, owner, data, ev):
         data = dict(data)
