@@ -81,16 +81,36 @@ Synthetic accounts from `fixtures/users.json`. User name = `user_id`, password `
 - **Rebuild mode.** The backend accepts logins while `recovering` is true and refuses commands. The page refuses the login up front, so nobody starts work they cannot save.
 - **Lockout.** The backend answers `too many attempts; try again in N s`. The page reads N and shows a live countdown in French or Arabic.
 
+## Pages
+
+| Route | Page | Reads |
+|---|---|---|
+| `/login/` | Department sign, live state, sign-in | `POST /auth/login`, `GET /auth/me`, `GET /status` |
+| `/home/` | Worklist: to do for this department, orders sent and their progress, patients here, held operations, departments not heard from | `GET /worklist` (every 8 s), `GET /resources/Patient` |
+| `/patients/` | Every patient this PC knows, searchable by name, NIN or file number (accents ignored) | `GET /resources/Patient` |
+| `/patient/?id=…` | Patient file: identity band, current stay and bed, orders with their steps, results, notes and handovers, vitals, treatments, specimens. Every item shows who owns it and how fresh the copy is; "Historique" opens its versions | `GET /resources/{type}?patient=` (only the types the role may read, from `GET /catalog`), `GET /orders/status`, `GET /escrow`, `GET /resources/{type}/{id}/history` |
+| `/beds/` | Bed and operating-room boards, counted stock, quotas lent to other departments | `GET /escrow` |
+| `/poste/` | This PC: connected / offline / rebuilding, event count, data fingerprint, each department and when it was last heard from | `GET /status` (every 2 s), `GET /parked` |
+| `/audit/` | The department's chained audit log with its tamper check, filters | `GET /audit` |
+
+The patient file uses a query string (`/patient/?id=`) because a static export has no server to render `/patients/<id>`.
+
+Every read is written to the department's audit log, so the UI asks only for what the role may read, polls slowly, and stops polling while the tab is hidden.
+
+### Known backend issue (worked around in the UI)
+
+`nabd/core/store.py` shares one SQLite connection between threads, and its read methods (`search`, `get`, …) do not take `self.lock`. Parallel reads from one browser can fail with `sqlite3.InterfaceError` / `IndexError` and a 500 (without CORS headers, so the browser reports a network error). `src/api/client.ts` therefore sends one request at a time and retries a failed read once. The real fix is to wrap the reads in `with self.lock:` in the store.
+
 ## Layout
 
 ```
 src/
-  app/            routes: / (redirect), /login, /home, root layout and global styles
-  api/            typed client, /status polling hook, role -> department map
+  app/            routes (one folder per page), root layout, global styles and tokens
+  api/            typed client (one request at a time), status and polling hooks, catalog, patients, FHIR helpers, role map
   auth/           session context (token in sessionStorage, restored with GET /auth/me)
-  i18n/           fr.ts, ar.ts, bilingual department and hospital names
-  components/     department sign, language switch, demo accounts
-  screens/        Login.tsx, Home.tsx
+  i18n/           fr.ts, ar.ts, operation and step labels, bilingual department names, date formats
+  components/     shell (green rail), department sign, provenance tag, order track, history panel, demo accounts
+  screens/        Login, Worklist, Patients, PatientFile, Beds, Poste, Audit
 ```
 
 `next dev` writes an `AGENTS.md` here by itself (Next.js agent notes). It can be committed or ignored.

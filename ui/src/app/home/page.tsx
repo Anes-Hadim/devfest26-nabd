@@ -1,5 +1,5 @@
-import Home from "@/screens/Home";
+import Worklist from "@/screens/Worklist";
 
 export default function HomePage() {
-  return <Home />;
+  return <Worklist />;
 }
