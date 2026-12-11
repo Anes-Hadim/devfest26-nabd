@@ -17,6 +17,7 @@ done, and the reply carries the freshness of what it read.
 from __future__ import annotations
 
 import json
+import time
 
 from nabd.shared.catalog import can_read
 
@@ -25,17 +26,33 @@ FLOWS: dict[str, tuple[str, list[tuple[str, str]]]] = {
     "lab.ordered": ("lab", [("Specimen", "specimen collected"), ("Observation", "result entered"),
                             ("DiagnosticReport", "result verified and released")]),
     "imaging.requested": ("radiology", [("Appointment", "exam scheduled"), ("DiagnosticReport", "report released")]),
-    "surgery.requested": ("surgery", [("Appointment", "operating room booked"), ("Task", "readiness recorded")]),
+    "surgery.requested": ("surgery", [("Consent", "consent signed"), ("Appointment", "operating room booked"),
+                                      ("Task", "readiness recorded")]),
+    "blood.requested": ("lab", [("Observation", "cross-match done"), ("SupplyDelivery", "blood units issued")]),
+    # administration: civil-status declarations with a legal deadline
+    "newborn.registered": ("admission", [("DocumentReference", "birth declared to the civil registrar")]),
+    "death.certified": ("admission", [("DocumentReference", "death declared to the civil registrar")]),
     "medication.requested": ("pharmacy", [("MedicationDispense", "dispensed by the pharmacy"),
                                           ("MedicationAdministration", "given to the patient")]),
 }
+
+
+# legal deadlines, in hours from the order (Ordonnance 70-20 on civil status, art. 61 and 79)
+DEADLINE_H = {"newborn.registered": 5 * 24, "death.certified": 24}
+
+
+def _ms(hlc: str | None) -> int | None:
+    try:
+        return int(str(hlc).split(".")[0])
+    except (ValueError, TypeError):
+        return None
 
 
 def _linked(store, rtype: str, ref: str, patient: str | None) -> list[dict]:
     q = "SELECT rid, status, data, owner FROM resources WHERE rtype=? AND data LIKE ?"
     args = [rtype, f'%"{ref}"%']
     if patient:
-        q += " AND patient=?"; args.append(patient)
+        q += " AND (patient=? OR patient IS NULL)"; args.append(patient)
     return [dict(r) for r in store.db.execute(q, args)]
 
 
@@ -43,7 +60,52 @@ def _label(res: dict) -> str | None:
     for k in ("code", "medicationCodeableConcept"):
         if isinstance(res.get(k), dict):
             return res[k].get("text") or next((c.get("display") for c in res[k].get("coding", [])), None)
+    if isinstance(res.get("type"), dict):
+        return res["type"].get("text")
+    if res.get("resourceType") == "Patient" and res.get("name"):
+        n = res["name"][0]
+        return " ".join(n.get("given", []) + [n.get("family", "")]).strip() or None
     return None
+
+
+# --------------------------------------------------------------- administration
+COUNTED = {"encounter.opened": "admissions", "encounter.discharged": "discharges", "delivery.recorded": "births",
+           "death.certified": "deaths", "referral.requested": "referrals_sent", "encounter.arrived": "arrivals",
+           "surgery.scheduled": "operations_booked", "lab.result.verified": "lab_results_released",
+           "imaging.report.released": "imaging_reports", "medication.dispensed": "dispensings",
+           "blood.issued": "blood_issues"}
+
+
+def activity(store, since_s: float, until_s: float) -> dict:
+    """Counts only, never names: what a hospital manager needs for the activity report."""
+    counts = dict.fromkeys(COUNTED.values(), 0)
+    for r in store.db.execute("SELECT type, hlc FROM events WHERE applied=1"):
+        ms = _ms(r["hlc"])
+        if r["type"] in COUNTED and ms and since_s * 1000 <= ms < until_s * 1000:
+            counts[COUNTED[r["type"]]] += 1
+    beds, stock = [], []
+    for p in store.pools():
+        if p["kind"] == "units":
+            used = sum(1 for u in p["units"].values() if u["state"] == "occupied")
+            beds.append({"pool": p["label"] or p["pool_id"], "owner": p["owner"], "occupied": used,
+                         "total": len(p["units"])})
+        else:
+            held = sum(g["remaining"] for g in store.grants() if g["pool_id"] == p["pool_id"] and g["status"] == "active")
+            stock.append({"item": p["label"] or p["pool_id"], "owner": p["owner"], "in_store": p["quantity"],
+                          "reserved_in_departments": held})
+    open_orders: dict[str, int] = {}
+    overdue = 0
+    for o in orders(store, "gateway"):  # every order type; only counts leave this function
+        if not o["done"]:
+            open_orders[o["performed_by"]] = open_orders.get(o["performed_by"], 0) + 1
+    for t in DEADLINE_H:
+        for row in store.db.execute("SELECT r.* FROM resources r JOIN events e ON e.rid=r.rid AND e.rtype=r.rtype "
+                                    "WHERE e.type=? AND e.applied=1", (t,)):
+            overdue += bool(order_progress(store, t, dict(row), "gateway").get("overdue"))
+    inpatients = store.db.execute("SELECT COUNT(*) FROM resources WHERE rtype='Encounter' "
+                                  "AND COALESCE(status,'') IN ('in-progress','arrived')").fetchone()[0]
+    return {"from": since_s, "to": until_s, "counts": counts, "patients_in_hospital": inpatients, "beds": beds,
+            "stock": stock, "open_orders_by_department": open_orders, "declarations_overdue": overdue}
 
 
 def order_progress(store, order_type: str, row: dict, role: str) -> dict:
@@ -59,7 +121,11 @@ def order_progress(store, order_type: str, row: dict, role: str) -> dict:
         if not found and next_step is None:
             next_step = label
         progress.append(step)
-    return {"order": {"type": order_type, "ref": ref, "what": _label(res), "patient": row.get("patient"),
+    out_deadline = {}
+    if order_type in DEADLINE_H and _ms(res.get("meta", {}).get("lastUpdated")):
+        due = _ms(res["meta"]["lastUpdated"]) / 1000 + DEADLINE_H[order_type] * 3600
+        out_deadline = {"due_by": int(due), "overdue": next_step is not None and time.time() > due}
+    return out_deadline | {"order": {"type": order_type, "ref": ref, "what": _label(res), "patient": row.get("patient"),
                       "status": res.get("status"), "ordered_by": row["owner"],
                       "ordered_at": res.get("meta", {}).get("lastUpdated")},
             "performed_by": dept, "progress": progress, "next_step": next_step, "done": next_step is None}

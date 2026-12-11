@@ -53,7 +53,7 @@ This part covers the **35% criterion**: *"one hospital runs its core operations 
 
 ## 3. How to add an operation (about 10 minutes each)
 
-Example: maternity, which the brief explicitly suggests.
+Example: maternity, which the brief explicitly suggests. **Done**: the maternity department, blood bank, transport between hospitals, consent, administration (cover, discharge letter, birth and death declarations with their legal deadlines, activity report) were all added this way. The full list is in [OPERATIONS.md](OPERATIONS.md); regenerate it with `python scripts/catalog_doc.py` after changing the catalog.
 
 1. Add the department to `DEPARTMENTS` and its roles (`midwife`, `obstetrician`) to `ROLES` in `catalog.py`.
 2. Add entries to `CATALOG`:
