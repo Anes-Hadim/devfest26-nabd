@@ -135,11 +135,21 @@ function Content() {
   const meds = [...(lists.MedicationRequest ?? []), ...(lists.MedicationDispense ?? []), ...(lists.MedicationAdministration ?? [])].sort(byTime);
   const specimens = [...(lists.Specimen ?? [])].sort(byTime);
   const canAct = allowedSpecs.some((x) => x.needsPatient);
+  const mergedInto = refId((p.link as { other?: { reference?: string }; type?: string }[] | undefined)?.find((l) => l.type === "replaced-by")?.other?.reference);
   const obsStatus = (s?: string) => (s === "final" ? t.file.final : s === "preliminary" ? t.file.preliminary : s === "amended" ? t.file.amended : s ?? "");
 
   return (
     <>
       {back}
+
+      {p.active === false && mergedInto && (
+        <p className="mb-5 rounded-md bg-amber-tint px-4 py-3 text-sm text-amber-ink">
+          {t.file.merged}{" "}
+          <Link href={`/patient/?id=${encodeURIComponent(mergedInto)}`} className="font-semibold underline underline-offset-4">
+            {byId.has(mergedInto) ? displayName(byId.get(mergedInto)!.resource) : mergedInto}
+          </Link>
+        </p>
+      )}
 
       {/* Identity: what a wristband says, then the current stay */}
       <section aria-label={name} className="mb-8 grid gap-x-10 gap-y-6 border-b border-line pb-7 lg:grid-cols-[minmax(0,1fr)_22rem]">

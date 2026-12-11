@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -241,6 +242,8 @@ def create_app(ctx: Ctx | None = None, replicate: bool = True) -> FastAPI:
         groups: dict[str, list] = {}
         for row in ctx.store.search("Patient"):
             p = json.loads(row["data"])
+            if p.get("active") is False:   # already merged into another record
+                continue
             keys = [i["value"] for i in p.get("identifier", []) if i.get("system") == "urn:nabd:match"]
             n = (p.get("name") or [{}])[0]
             keys.append("name:" + normalize_name(n.get("family", "")) + normalize_name(" ".join(n.get("given", [])))
@@ -342,5 +345,11 @@ def create_app(ctx: Ctx | None = None, replicate: bool = True) -> FastAPI:
         if ctx.recovering:
             finish_recovery(ctx, forced=True)
         return {"recovering": ctx.recovering, "events": ctx.store.event_count()}
+
+    # The staff interface, served by the department's own PC: no Internet, no other server.
+    # Mounted last, so every API route above takes precedence. Build it with `cd ui && npm run build`.
+    ui = os.environ.get("NABD_UI_DIR") or os.path.join(os.path.dirname(__file__), "..", "..", "ui", "out")
+    if os.path.isdir(ui):
+        app.mount("/", StaticFiles(directory=ui, html=True), name="ui")
 
     return app

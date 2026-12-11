@@ -192,6 +192,7 @@ const fr = {
   },
 
   file: {
+    merged: "Ce dossier est un doublon fusionné. Le dossier à jour est celui de",
     back: "Patients",
     born: "Né(e) le {date}",
     nin: "NIN",

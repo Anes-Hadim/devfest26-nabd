@@ -36,6 +36,10 @@ export const REFUSALS: { match: RegExp; sample: string; say: L }[] = [
     say: { fr: "Votre rôle ne fait pas ce geste.", ar: "دوركم لا يقوم بهذا الإجراء." },
   },
   {
+    match: /is owned by (\S+), not/, sample: "owned by …",
+    say: { fr: "Ce dossier a été créé par un autre service : c'est lui qui peut le corriger.", ar: "أنشأت هذا الملف مصلحة أخرى: هي من يمكنها تصحيحه." },
+  },
+  {
     match: /not replicated yet|not here yet/, sample: "not replicated yet",
     say: { fr: "Ce poste n'a pas encore reçu l'information nécessaire d'un autre service. Réessayez dans un instant.", ar: "لم يستلم هذا الجهاز بعد المعلومة اللازمة من مصلحة أخرى. أعيدوا المحاولة بعد لحظة." },
   },

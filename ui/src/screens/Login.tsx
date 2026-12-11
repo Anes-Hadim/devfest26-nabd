@@ -50,6 +50,12 @@ export default function Login() {
   useEffect(() => {
     setFixed(nodeIsFixed());
     setNode(nodeUrl());
+    // sent here from another department's PC with a demo account already chosen
+    const u = new URLSearchParams(window.location.search).get("u");
+    if (DEMO && u && DEMO_USERS.some((x) => x.id === u)) {
+      setUsername(u);
+      setPassword(DEMO_PASSWORD);
+    }
   }, []);
   const userRef = useRef<HTMLInputElement>(null);
   const passRef = useRef<HTMLInputElement>(null);
@@ -286,9 +292,16 @@ export default function Login() {
                 // a demo account from another department: go to that department's PC
                 const role = DEMO_USERS.find((u) => u.id === id)?.role ?? "";
                 const target = NODES.find((n) => id.startsWith(`${n.hospital}-`) && n.dept === ROLE_DEPARTMENT[role]);
-                if (!fixed && target && target.url !== node) {
-                  setNodeUrl(target.url);
-                  setNode(target.url);
+                if (target && target.url !== node) {
+                  if (fixed && !process.env.NEXT_PUBLIC_API_URL) {
+                    // this page is served by one department's PC: open the right PC instead
+                    window.location.href = `${target.url}/login/?u=${encodeURIComponent(id)}`;
+                    return;
+                  }
+                  if (!fixed) {
+                    setNodeUrl(target.url);
+                    setNode(target.url);
+                  }
                 }
                 setUsername(id);
                 setPassword(DEMO_PASSWORD);

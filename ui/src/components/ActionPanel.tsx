@@ -79,12 +79,22 @@ export default function ActionPanel({ onClose, init = {} }: { onClose: () => voi
     for (const f of spec.fields) if ("initial" in f && f.initial) v[f.key] = f.initial();
     if (init.order && spec.fields.some((f) => f.kind === "order")) v.order = init.order;
     setValues(v);
+    prefilled.current = null;
     setError(null);
     commandId.current = newId();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spec]);
 
   const allowed = useAllowedSpecs();
+
+  // corrections start from what the record says now
+  const prefilled = useRef<string | null>(null);
+  const current = patient ? patients?.items.find((it) => it.resource.id === patient)?.resource : undefined;
+  useEffect(() => {
+    if (!spec?.prefill || !current || prefilled.current === `${spec.type}:${current.id}`) return;
+    prefilled.current = `${spec.type}:${current.id}`;
+    setValues((v) => ({ ...spec.prefill!(current as Record<string, unknown>), ...v }));
+  }, [spec, current]);
 
   // what the form needs about this patient: open stay, open orders, beds, stock, quotas, reports
   const scopes = readable(catalog, user?.role);
@@ -180,7 +190,7 @@ export default function ActionPanel({ onClose, init = {} }: { onClose: () => voi
   };
 
   const ctxFull = {
-    patient, patientName: p ? displayName(p) : "", encounter: ctx.encounter, orders: ctx.orders,
+    patient, patientName: p ? displayName(p) : "", patientRes: p as Record<string, unknown> | undefined, encounter: ctx.encounter, orders: ctx.orders,
     pools: ctx.pools, grants: ctx.grants, department: dept, hospital: hosp, reports: ctx.reports,
   };
   const shown = spec ? spec.fields.filter((f) => !f.when || f.when(values, ctxFull)) : [];

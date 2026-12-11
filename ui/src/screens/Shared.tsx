@@ -39,6 +39,7 @@ const S = {
   accepted: { fr: "Patient accueilli : dossier local et séjour prévu créés.", ar: "تم استقبال المريض: أنشئ ملف محلي وإقامة مبرمجة." },
   already: { fr: "Déjà accueilli : rien n'a été dupliqué.", ar: "تم استقباله من قبل: لم يكرر شيء." },
   openFile: { fr: "Ouvrir son dossier", ar: "فتح ملفه" },
+  welcomed: { fr: "Accueilli", ar: "تم استقباله" },
   read: { fr: "Ouvrir", ar: "فتح" },
   reading: { fr: "Ouverture…", ar: "جار الفتح…" },
   purpose: { fr: "Motif", ar: "السبب" },
@@ -75,7 +76,8 @@ export default function Shared() {
   const inbox = usePoll((tok) => shared.inbox(tok), [], 8000);
   const here = status?.hospital ?? user?.hospital ?? "";
   const items = inbox.data?.items ?? [];
-  const received = items.filter((i) => i.origin !== here).sort((a, b) => (hlcMs(b.ts) ?? 0) - (hlcMs(a.ts) ?? 0));
+  const received = items.filter((i) => i.origin !== here)
+    .sort((a, b) => Number(!!a.accepted) - Number(!!b.accepted) || (hlcMs(b.ts) ?? 0) - (hlcMs(a.ts) ?? 0));
   const sent = items.filter((i) => i.origin === here).sort((a, b) => (hlcMs(b.ts) ?? 0) - (hlcMs(a.ts) ?? 0));
   const gwError = inbox.error instanceof Unreachable;
 
@@ -116,6 +118,7 @@ function Row({ it, incoming, tr }: { it: InboxItem; incoming: boolean; tr: (k: k
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [accepted, setAccepted] = useState<Accepted | null>(null);
+  const done = it.accepted || !!accepted;
   const [doc, setDoc] = useState<AccessResult | null>(null);
   const isAdmission = user?.role === "admission_officer";
   const to = it.summary?.match(/ to (H-\w+)/)?.[1];
@@ -172,8 +175,16 @@ function Row({ it, incoming, tr }: { it: InboxItem; incoming: boolean; tr: (k: k
         </div>
         {incoming && (
           <div className="flex flex-wrap items-center gap-2">
-            {isAdmission && !accepted && (
+            {isAdmission && !done && (
               <Button onClick={accept} disabled={busy}>{busy ? tr("accepting") : tr("accept")}</Button>
+            )}
+            {isAdmission && it.accepted && !accepted && (
+              <>
+                <Tag tone="ok"><IconCheck size={12} /> {tr("welcomed")}</Tag>
+                {it.local_patient && (
+                  <Link href={`/patient/?id=${encodeURIComponent(it.local_patient)}`} className="text-sm font-semibold text-sign underline underline-offset-4">{tr("openFile")}</Link>
+                )}
+              </>
             )}
             {!isAdmission && !doc && (
               <>

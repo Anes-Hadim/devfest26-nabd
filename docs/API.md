@@ -175,9 +175,11 @@ All hospitals agree when `height` and `head` are equal everywhere. When `isolate
 ```json
 {"items": [{"record_id": "H-A-rec-1a26258804ddbbf596f51", "gpid": "gp-1a262587f972f990d674d",
             "origin": "H-A", "version": 1, "summary": "Referral from H-A to H-B",
-            "ts": "1796946296919.0000.H-A/gateway"}, "…"]}
+            "ts": "1796946296919.0000.H-A/gateway", "accepted": true,
+            "local_patient": "H-B-pat-1a264a9c788fb8c4adfc3"}, "…"]}
 ```
 
+`accepted` / `local_patient`: whether this hospital's admission desk already took the patient in, and the local record it created.
 `summary` is only a neutral label; the clinical reason is inside the record and appears after `accept` or `access`.
 
 ### `POST /referrals/{record_id}/accept`

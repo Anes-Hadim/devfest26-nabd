@@ -28,11 +28,15 @@ python scripts/control.py             # mission control on 127.0.0.1:8300 (lets 
 python scripts/nabd.py stop           # or: reset (wipe data, keep keys)
 ```
 
-Staff interface (French / Arabic), Node 20+:
+Staff interface (French / Arabic), Node 20+, built once:
 
 ```bash
-cd ui && npm install && npm run dev   # http://localhost:3000 ; sample accounts are on the login page (password nabd-demo)
+cd ui && npm install && npm run build && cd ..   # static site in ui/out, no Internet needed afterwards
+python scripts/nabd.py demo                      # each department PC now serves it: http://127.0.0.1:8101 (admission),
+                                                 # 8103 (lab), 8111 (H-B admission)... sample accounts on the login page, password nabd-demo
 ```
+
+For UI development, `cd ui && npm run dev` serves it on http://localhost:3000 with a PC switcher on the login page.
 
 API docs for any running node are at `http://127.0.0.1:<port>/docs`. Ports: H-A departments are 8101–8107 (admission, ward, lab, pharmacy, surgery, radiology, maternity), H-B 8111–8114 (admission, ward, lab, surgery), H-C 8121–8122, and gateways 8201–8203 (Raft on 9201–9203).
 
@@ -150,7 +154,7 @@ One screen per job, in French or Arabic, built to work with no Internet (fonts a
 |---|---|---|
 | À faire | every clinical role | What this department must do now, late items first. Each row has one button that performs its next step, already filled in for that patient and order. |
 | Nouvelle saisie (key N) | every role that records | The 42 operations staff perform, grouped and searchable. Only lists what this role may do on this PC; refusals from the server are shown in plain words. |
-| Patients, dossier | clinical roles | Patient file; every line says which department it comes from and how old the copy is. |
+| Patients, dossier | clinical roles, admission | Patient file; every line says which department it comes from and how old the copy is. Admission also sees possible duplicates (same NIN, or same name and birth date) and merges them; the merged record points to the kept one, nothing is erased. |
 | Lits et stock | everyone | Beds, operating-room slots and stock, and which department controls each. |
 | Entre hôpitaux | admission, clinicians | Incoming transfers (accept in one click), reading a shared record with its proof of origin, emergency (break-glass) reads. |
 | Accès d'urgence | privacy officer | Review of emergency reads of this hospital's records; the verdict goes into the shared log. |

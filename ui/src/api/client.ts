@@ -138,7 +138,10 @@ async function gwAuth<T>(token: string, path: string, init: RequestInit = {}, ti
   return res.json() as Promise<T>;
 }
 
-export interface InboxItem { record_id: string; gpid: string; origin: string; version: number; summary: string | null; ts: string | null }
+export interface InboxItem {
+  record_id: string; gpid: string; origin: string; version: number; summary: string | null; ts: string | null;
+  accepted?: boolean; local_patient?: string | null;
+}
 export interface Accepted {
   status: string; record_id: string; origin: string; local_patient: string; encounter: string;
   key_shares_from: string[]; withheld_for_role: string[];
@@ -233,6 +236,7 @@ export const api = {
     get<{ patient: string; items: Order[]; stale_departments: string[] }>(`/orders/status${q({ patient })}`, token),
   escrow: (token: string) => get<{ pools: Pool[]; grants: Grant[] }>("/escrow", token),
   parked: (token: string) => get<{ items: { event_id?: string; type?: string; [k: string]: unknown }[] }>("/parked", token),
+  duplicates: (token: string) => get<{ candidates: { key: string; patients: string[] }[] }>("/patients/duplicates", token),
   activity: (token: string, hours = 24) => get<Activity>(`/reports/activity${q({ hours })}`, token),
   audit: (token: string, limit = 200) =>
     get<{ items: AuditRow[]; verify: { ok: boolean; checked: number; head?: string; broken_at?: number } }>(
