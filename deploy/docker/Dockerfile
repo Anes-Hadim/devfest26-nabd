@@ -20,6 +20,7 @@ COPY nabd/ nabd/
 COPY scripts/ scripts/
 COPY config/H-A.json config/H-B.json config/H-C.json config/
 COPY fixtures/ fixtures/
+COPY .env .env
 COPY deploy/docker/init.py deploy/docker/init.py
 COPY --from=ui /ui/out ui/out
 # only mission control uses it, to stop and start the other containers
