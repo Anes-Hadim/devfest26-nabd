@@ -1,5 +1,5 @@
 // Labels for every operation in /catalog (docs/OPERATIONS.md), French and Arabic.
-// The backend has English descriptions only (TEAM-CORE.md, "what to add next" 8).
+// The backend has English descriptions only.
 type L = { fr: string; ar: string };
 
 export const OPERATIONS: Record<string, L> = {

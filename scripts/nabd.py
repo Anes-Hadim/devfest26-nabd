@@ -20,6 +20,7 @@ With Docker Compose (NABD_RUNTIME=docker, set inside the control container) the 
 commands act on containers: kill = docker kill, cut = docker pause, rebuild = stop the
 container, move its database away, start it empty.
 """
+import importlib.util
 import json
 import os
 import shutil
@@ -31,6 +32,11 @@ import time
 import httpx
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# the repository's .env (demo settings); loaded by path, since this script's name hides the nabd package
+_env = importlib.util.spec_from_file_location("nabd_env", os.path.join(ROOT, "nabd", "env.py"))
+_mod = importlib.util.module_from_spec(_env)
+_env.loader.exec_module(_mod)
+_mod.load()
 PIDS = os.path.join(ROOT, "data", "pids.json")
 CONFIG = os.environ.get("NABD_CONFIG_DIR", os.path.join(ROOT, "config"))
 DOCKER = os.environ.get("NABD_RUNTIME") == "docker"

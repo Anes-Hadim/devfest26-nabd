@@ -391,6 +391,7 @@ The full audit, with the six columns the brief asks for, is in [SECURITY-AUDIT.m
 | Path | What it does |
 |---|---|
 | `nabd/shared/catalog.py` | Every operation, its rule, who may do it, who may read what |
+| `nabd/env.py` | Reads `.env` (network-wide demo settings) without overriding the environment |
 | `nabd/shared/organisation.py` | One hospital's own organisation (department names, where roles work, who may do what, where orders go), checked at start-up; safety classes and legal operations locked |
 | `nabd/shared/auth.py` | Offline login |
 | `nabd/core/app.py` | A department's HTTP API and the copier |

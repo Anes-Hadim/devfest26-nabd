@@ -11,7 +11,7 @@ Interactive docs for any running node: `http://127.0.0.1:<port>/docs`.
 | Department nodes | CHU A `8101` admission, `8102` ward, `8103` lab, `8104` pharmacy, `8105` surgery, `8106` radiology, `8107` maternity; CHU B `8111`–`8114` (admission, ward, lab, surgery); CHU C `8121`–`8122` (admission, ward) |
 | Gateways (one per hospital) | CHU A `8201`, CHU B `8202`, CHU C `8203` |
 | Staff authentication | `POST /auth/login {"username", "password"}` on any department node (or the gateway, for the privacy officer) returns a session token; send it as `Authorization: Bearer <token>`. The token works on every node of the same hospital for 12 h, even when the LAN is cut. Demo users: user name = `user_id` from `fixtures/users.json` (e.g. `H-A-er_nurse`), password `nabd-demo`. The fixed demo tokens `tok-<hospital>-<role>` keep working until `NABD_ALLOW_DEMO_TOKENS=0` |
-| Admin actions (outage buttons, votes) | Header `X-Nabd-Admin: admin-dev` (set `NABD_ADMIN_TOKEN` in a real install) |
+| Admin actions (outage buttons, votes) | Header `X-Nabd-Admin: admin-dev` (from `.env`; a real install sets its own `NABD_ADMIN_TOKEN`, and with demo tokens off the default is refused) |
 | Errors | `{"detail": "<plain sentence>"}`. `401` unknown token, `403` role not allowed, `404` not found or not replicated yet, `409` refused by a rule (for example a bed outside your quota), `503` no majority of hospitals reachable |
 | Roles | `admission_officer`, `er_nurse`, `er_physician`, `ward_nurse`, `ward_physician`, `lab_technician`, `lab_biologist`, `pharmacist`, `surgeon`, `or_coordinator`, `radiographer`, `radiologist`, `midwife`, `obstetrician`, `privacy_officer`, `hospital_manager`. The full list of operations per role is in [OPERATIONS.md](OPERATIONS.md) |
 | CORS | Open, so the UI can be served from anywhere during the hackathon |
@@ -27,7 +27,7 @@ A role works only on its own department's node: an ER nurse sends commands to `8
 | `GET /worklist` `?include_done=` | staff | The department's home screen: `to_do` (orders this department must perform), `my_orders` (orders it placed, with progress), `patients_here`, `held`, `stale_departments` |
 | `GET /orders/status?patient=` | staff | Fulfilment status of every order of one patient: pharmacy, lab, imaging, surgery, blood |
 | `GET /reports/activity` `?hours=24` | `hospital_manager`, `admission_officer` | Administration dashboard: counts (admissions, births, deaths, discharges, referrals, operations…), patients in hospital, bed occupancy, stock, open orders per department, overdue declarations. Counts only, never names |
-| `GET /catalog` | anyone | Build the screens: every operation, its rule, the roles allowed, and what each role may read |
+| `GET /catalog` | anyone | Build the screens: every operation, its rule, the roles allowed, what each role may read, and this hospital's organisation (`labels`, `role_departments`, `fingerprint`) |
 | `POST /commands` | staff of this department | Do something: register, order, enter a result, assign a bed… One endpoint for every operation |
 | `GET /resources/{type}` `?patient=&status=` | staff whose role may read `{type}` | Lists: patients, encounters, orders, results |
 | `GET /resources/{type}/{id}` | same | One item, with its freshness (who owns it, how old the copy is) |
@@ -35,8 +35,8 @@ A role works only on its own department's node: an ER nurse sends commands to `8
 | `GET /escrow` | staff | Bed board and stock: every unit, its holder, the quotas given to other departments |
 | `GET /patients/duplicates` | staff | Possible duplicate patients inside this hospital |
 | `GET /parked` | staff | Events received out of order, waiting for an earlier one (should be empty) |
-| `GET /audit` `?limit=` | staff | This department's local audit chain, with a tamper check |
-| `GET /status` | anyone | Dashboard tile: cut off or not, events count, which other departments it hears from |
+| `GET /audit` `?limit=` | privacy officer, manager | This department's local audit chain, with a tamper check (any other role: 403, and the refusal is logged) |
+| `GET /status` | anyone | Dashboard tile: cut off or not, events count, which other departments it hears from, the organisation file's fingerprint and this department's own name |
 | `POST /admin/network` `{"isolated": true}` | admin | Outage button: cut this department from the hospital network |
 | `POST /admin/recovery` | admin | Leave rebuild mode without waiting for every department (a human decision) |
 
@@ -131,7 +131,7 @@ Show `stale_departments` on the screen: a step done in a department we have not 
  "events": 18, "fingerprint": "87fccf40b3a02382",
  "peers": [{"dept": "ward", "cursor": 17, "last_error": "ConnectError", "last_ok_s_ago": 6.6},
            {"dept": "lab", "cursor": 18, "last_error": null, "last_ok_s_ago": 0.5}, "…"],
- "parked": 0, "held": 0}
+ "parked": 0, "held": 0, "organisation": "3a9ec98221042944", "label": null}
 ```
 
 Two departments with the same `events` and `fingerprint` hold exactly the same notebook: that is the "no duplicates" proof for the dashboard.
@@ -147,7 +147,8 @@ Two departments with the same `events` and `fingerprint` hold exactly the same n
 | `POST /access` `{"record_id", "purpose"}` | staff | Open a shared record. Writes the audit line first; returns the document cut to the reader's role |
 | `GET /index/patients/{gpid}` | staff | Every shared record of one patient, across hospitals |
 | `GET /index/log` `?limit=` | staff | The shared audit trail: every publication, read, refusal, vote |
-| `GET /index/disputes` | staff | Same person registered twice: needs a human |
+| `GET /index/disputes` | staff | Same person registered twice, or one record with two competing versions: needs a human |
+| `POST /records/{record_id}/resolve` `{"version"}` | physicians, surgeon, obstetrician, lab biologist, radiologist | Keep one of two competing versions of a shared record |
 | `POST /identity/merge` `{"keep", "merge"}` | `admission_officer` | Confirm two records are one person |
 | `GET /index/break-glass` `?status=pending\|reviewed\|all` | `privacy_officer` | Emergency reads of this hospital's records |
 | `POST /index/break-glass/{request_id}/review` `{"verdict", "note"}` | `privacy_officer` | Verdict `justified` or `not justified`, recorded in the shared log |
