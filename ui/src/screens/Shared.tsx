@@ -7,9 +7,10 @@ import { hlcMs, label, obsValue } from "@/api/fhir";
 import { usePoll } from "@/api/usePoll";
 import { useNodeStatus } from "@/api/useNodeStatus";
 import { useAuth } from "@/auth/AuthContext";
+import { Tab, Tabs } from "@/components/Tabs";
 import AppShell from "@/components/AppShell";
 import { IconAlert, IconCheck, IconShield } from "@/components/icons";
-import { Button, Empty, LoadState, PageHeader, Section, Tag } from "@/components/ui";
+import { Button, Empty, LoadState, PageHeader, Tag } from "@/components/ui";
 import { useI18n } from "@/i18n";
 import { useFormat } from "@/i18n/format";
 import { term, typeLabel } from "@/i18n/operations";
@@ -18,17 +19,9 @@ import { hospitalName } from "@/i18n/places";
 type L = { fr: string; ar: string };
 const S = {
   title: { fr: "Entre hôpitaux", ar: "بين المستشفيات" },
-  intro: {
-    fr: "Dossiers que d'autres hôpitaux ont partagés avec le vôtre. Le contenu est chiffré : il ne s'ouvre que pour un motif, avec l'accord d'une majorité d'hôpitaux, et chaque ouverture est inscrite dans leur journal commun.",
-    ar: "ملفات شاركتها مستشفيات أخرى مع مستشفاكم. المحتوى مشفر: لا يفتح إلا لسبب وبموافقة أغلبية المستشفيات، وكل فتح يسجل في سجلها المشترك.",
-  },
   received: { fr: "Reçus", ar: "المستلمة" },
-  receivedHelp: {
-    fr: "L'admission accueille le patient : un dossier local et un séjour prévu sont créés ici, sans recopier à la main.",
-    ar: "يستقبل مكتب القبول المريض: ينشأ هنا ملف محلي وإقامة مبرمجة دون إعادة الكتابة يدويا.",
-  },
-  sent: { fr: "Envoyés par cet hôpital", ar: "المرسلة من هذا المستشفى" },
-  none: { fr: "Aucun dossier reçu pour l'instant. Quand un hôpital vous transfère un patient, il apparaît ici.", ar: "لا ملفات مستلمة حاليا. عندما يحول إليكم مستشفى مريضا يظهر هنا." },
+  sent: { fr: "Envoyés", ar: "المرسلة" },
+  none: { fr: "Aucun dossier reçu.", ar: "لا ملفات مستلمة." },
   noneSent: { fr: "Aucun dossier envoyé.", ar: "لا ملفات مرسلة." },
   from: { fr: "De {h}", ar: "من {h}" },
   to: { fr: "Vers {h}", ar: "إلى {h}" },
@@ -83,28 +76,28 @@ export default function Shared() {
 
   return (
     <AppShell>
-      <PageHeader eyebrow={hospitalName(here, lang)} title={tr("title")} intro={tr("intro")} />
+      <PageHeader eyebrow={hospitalName(here, lang)} title={tr("title")} />
       {gwError ? (
         <p className="rounded-md bg-amber-tint px-4 py-3 text-sm text-amber-ink">{tr("gwDown")}</p>
       ) : !inbox.data ? (
         <LoadState error={inbox.error} loading={inbox.loading} onRetry={inbox.reload} />
       ) : (
-        <div className="space-y-10">
-          <Section title={tr("received")} count={received.length} help={user?.role === "admission_officer" ? tr("receivedHelp") : undefined}>
+        <Tabs label={tr("title")}>
+          <Tab id="received" label={tr("received")} count={received.length} sheet={received.length > 0}>
             {received.length === 0 ? (
               <Empty>{tr("none")}</Empty>
             ) : (
               <ul className="divide-y divide-line">{received.map((it) => <Row key={it.record_id} it={it} incoming tr={tr} />)}</ul>
             )}
-          </Section>
-          <Section title={tr("sent")} count={sent.length}>
+          </Tab>
+          <Tab id="sent" label={tr("sent")} count={sent.length} sheet={sent.length > 0}>
             {sent.length === 0 ? (
               <Empty>{tr("noneSent")}</Empty>
             ) : (
               <ul className="divide-y divide-line">{sent.map((it) => <Row key={it.record_id} it={it} incoming={false} tr={tr} />)}</ul>
             )}
-          </Section>
-        </div>
+          </Tab>
+        </Tabs>
       )}
     </AppShell>
   );
@@ -246,8 +239,8 @@ function Row({ it, incoming, tr }: { it: InboxItem; incoming: boolean; tr: (k: k
       {doc && (
         <div className="arrive mt-4 rounded-lg border border-line">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line bg-hover/60 px-4 py-3">
-            <div className="min-w-0 text-sm">
-              <p className="flex items-center gap-1.5 font-semibold text-sign"><IconShield size={16} /> {tr("proof")}</p>
+            <details className="min-w-0 text-sm">
+              <summary className="cursor-pointer font-semibold text-sign"><IconShield className="inline" size={16} /> {tr("proof")}</summary>
               {doc.provenance && (
                 <p className="mt-1 text-ink-soft">
                   {tr("proofLine", {
@@ -266,7 +259,7 @@ function Row({ it, incoming, tr }: { it: InboxItem; incoming: boolean; tr: (k: k
                   {tr("hash")} <span className="num" dir="ltr">{doc.provenance.content_hash.slice(0, 16)}…</span> · <span className="num">{tr("took", { ms: doc.elapsed_ms ?? 0 })}</span>
                 </p>
               )}
-            </div>
+            </details>
             <Button variant="quiet" size="sm" onClick={() => setDoc(null)}>{tr("close")}</Button>
           </div>
           {doc.break_glass && <p className="border-b border-line bg-alert-tint px-4 py-2 text-sm text-alert">{tr("bg")}</p>}

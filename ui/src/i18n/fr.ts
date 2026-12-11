@@ -25,9 +25,7 @@ const fr = {
 
   form: {
     title: "Connexion",
-    intro: "Entrez votre identifiant et votre mot de passe.",
     username: "Identifiant",
-    usernameHint: "Par exemple H-A-er_nurse",
     password: "Mot de passe",
     show: "Afficher le mot de passe",
     hide: "Masquer le mot de passe",
@@ -69,7 +67,6 @@ const fr = {
   login: {
     capsLock: "Majuscules activées",
     forgot: "Mot de passe oublié ? Adressez-vous au service informatique de l'hôpital.",
-    session: "La session se ferme avec l'onglet, et au plus tard après 12\u00a0h.",
     demoShow: "Afficher les comptes de démonstration",
   },
 
@@ -92,7 +89,6 @@ const fr = {
     back: "Retour",
     saved: "Enregistré sur ce poste",
     held: "Enregistré, en attente des autres hôpitaux",
-    savedHelp: "Les autres services le reçoivent dès qu'ils sont joignables, même si le réseau est coupé maintenant.",
     openFile: "Ouvrir le dossier",
     another: "Autre saisie",
     nothing: "Votre rôle n'a rien à saisir sur ce poste.",
@@ -166,20 +162,16 @@ const fr = {
     lateLabel: "En retard",
     title: "À faire",
     hello: "Bonjour {name}",
-    intro: "Ce qui attend le service, et où en sont les demandes qu'il a envoyées.",
-    todo: "À faire par ce service",
-    todoEmpty: "Rien à faire pour le moment. Les nouvelles demandes s'affichent ici dès qu'elles arrivent sur ce poste.",
+    todo: "À traiter",
+    todoEmpty: "Aucune tâche en attente.",
     mine: "Demandes envoyées",
-    mineEmpty: "Aucune demande en cours. Les demandes envoyées aux autres services s'affichent ici avec leur avancement.",
+    mineEmpty: "Aucune demande en cours.",
     here: "Patients ici",
     hereEmpty: "Aucun patient pris en charge par ce service.",
     held: "En attente d'accord",
-    heldHelp: "Opérations qui attendent les autres hôpitaux ou une décision humaine.",
     heldEmpty: "Rien en attente.",
-    includeDone: "Afficher aussi les terminées",
+    includeDone: "Inclure les terminées",
     next: "Prochaine étape : {step}",
-    tip: "Première fois ici ? Le bouton vert d'une ligne fait l'étape suivante ; « Nouvelle saisie » (touche N) fait tout le reste.",
-    tipLink: "Le guide en 2 minutes",
     done: "Terminé",
     orderedBy: "Demandé par {dept}",
     performedBy: "Réalisé par {dept}",
@@ -192,7 +184,6 @@ const fr = {
 
   patients: {
     title: "Patients",
-    intro: "Tous les patients connus de ce poste, y compris les copies reçues des autres services.",
     search: "Rechercher un patient",
     searchHint: "Nom, prénom, NIN ou numéro de dossier",
     count: "{n} patients",
@@ -246,7 +237,6 @@ const fr = {
 
   history: {
     title: "Historique",
-    intro: "Chaque version : qui l'a faite, quand, et depuis quel service.",
     empty: "Aucune version.",
     version: "Version {n}",
     from: "depuis {dept}",
@@ -281,7 +271,6 @@ const fr = {
 
   net: {
     title: "Réseau",
-    intro: "Ce que ce poste reçoit des autres services, et comment l'hôpital tient avec les autres hôpitaux.",
     inside: "Dans l'hôpital",
     insideHelp: "Chaque service garde sa propre copie et la partage directement avec les autres. Aucun serveur central.",
     thisPc: "Ce poste",
@@ -308,7 +297,6 @@ const fr = {
 
   poste: {
     title: "Ce poste",
-    intro: "L'état de ce PC et ce qu'il reçoit des autres services.",
     events: "Événements",
     eventsHelp: "Tout ce que ce poste a saisi ou reçu.",
     fingerprint: "Empreinte des données",

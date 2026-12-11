@@ -9,11 +9,12 @@ import type { Item, Order, Pool, Resource } from "@/api/types";
 import { readable, useCatalog } from "@/api/useCatalog";
 import { usePoll } from "@/api/usePoll";
 import { useAuth } from "@/auth/AuthContext";
+import { Tab, Tabs } from "@/components/Tabs";
 import AppShell from "@/components/AppShell";
 import HistoryDrawer from "@/components/HistoryDrawer";
 import { IconBack, IconPlus } from "@/components/icons";
 import { openAction, useAllowedSpecs } from "@/actions/open";
-import { Empty, LoadState, OrderRow, Provenance, Section, Tag } from "@/components/ui";
+import { Empty, LoadState, OrderRow, Provenance, Tag } from "@/components/ui";
 import { usePatients } from "@/api/usePatients";
 import { fill, useI18n } from "@/i18n";
 import { useFormat } from "@/i18n/format";
@@ -152,11 +153,11 @@ function Content() {
       )}
 
       {/* Identity: what a wristband says, then the current stay */}
-      <section aria-label={name} className="mb-8 grid gap-x-10 gap-y-6 border-b border-line pb-7 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <section aria-label={name} className="mb-5 grid gap-x-10 gap-y-6 border-b border-line pb-7 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0">
           <p className="eyebrow mb-1.5">{[sex, age(p.birthDate)].filter(Boolean).join(" · ")}</p>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-            <h1 className="text-3xl font-semibold tracking-[-0.02em]">{name}</h1>
+            <h1 className="text-2xl font-semibold tracking-[-0.02em]">{name}</h1>
             {canAct && (
               <button type="button" onClick={() => openAction({ patient: p.id })}
                 className="inline-flex h-9 items-center gap-1.5 rounded-md border border-rule bg-white px-3 text-sm font-medium text-ink transition-colors hover:border-sign hover:text-sign">
@@ -248,123 +249,118 @@ function Content() {
         </p>
       )}
 
-      <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_23rem]">
-        <div className="flex min-w-0 flex-col gap-10">
-          <Section id="orders" title={t.file.orders} count={orders.length}>
-            {orders.length === 0 ? (
-              <Empty>{t.file.ordersEmpty}</Empty>
+      <Tabs key={id} label={name}>
+        <Tab id="orders" label={t.file.orders} count={orders.length} sheet={orders.length > 0}>
+          {orders.length === 0 ? (
+            <Empty>{t.file.ordersEmpty}</Empty>
+          ) : (
+            <ul className="divide-y divide-line">
+              {orders.map((o) => (
+                <li key={o.order.ref}>
+                  <OrderRow o={o} perspective="patient" />
+                </li>
+              ))}
+            </ul>
+          )}
+        </Tab>
+
+        {(can.has("DiagnosticReport") || can.has("Observation")) && (
+          <Tab id="results" label={t.file.results} count={reports.length + labObs.length} sheet={reports.length + labObs.length > 0}>
+            {reports.length + labObs.length === 0 ? (
+              <Empty>{t.file.resultsEmpty}</Empty>
             ) : (
               <ul className="divide-y divide-line">
-                {orders.map((o) => (
-                  <li key={o.order.ref}>
-                    <OrderRow o={o} perspective="patient" />
-                  </li>
+                {reports.map((it) => {
+                  const r = it.resource;
+                  return (
+                    <Entry key={r.id} item={it} title={L(r)} onHistory={hist(r, L(r))}
+                      sub={<>
+                        {typeof r.conclusion === "string" && <p>{r.conclusion}</p>}
+                        <p className={`text-xs font-semibold ${r.status === "final" ? "text-sign" : "text-amber-ink"}`}>{obsStatus(r.status)}</p>
+                      </>}
+                    />
+                  );
+                })}
+                {labObs.map((it) => {
+                  const r = it.resource;
+                  const st = validated.has(r.id) ? "final" : r.status;
+                  return (
+                    <Entry key={r.id} item={it} title={L(r)} value={obsValue(r)} onHistory={hist(r, L(r))}
+                      sub={<p className={`text-xs font-semibold ${st === "final" ? "text-sign" : "text-amber-ink"}`}>{obsStatus(st)}</p>}
+                    />
+                  );
+                })}
+              </ul>
+            )}
+          </Tab>
+        )}
+
+        {can.has("Communication") && (
+          <Tab id="notes" label={t.file.notes} count={notes.length} sheet={notes.length > 0}>
+            {notes.length === 0 ? (
+              <Empty>{t.file.notesEmpty}</Empty>
+            ) : (
+              <ul className="divide-y divide-line">
+                {notes.map((it) => {
+                  const r = it.resource as Resource & { payload?: { contentString?: string }[]; category?: { text?: string }[]; recipient?: { display?: string }[] };
+                  const handover = r.category?.some((c) => c.text === "handover");
+                  const to = r.recipient?.[0]?.display;
+                  const title = handover ? `${t.file.handover}${to ? ` : ${deptName(to, lang)}` : ""}` : t.file.notes;
+                  return (
+                    <Entry key={r.id} item={it} emphasis={handover} onHistory={hist(r, title)}
+                      title={handover ? <span className="text-sign">{title}</span> : undefined}
+                      sub={<p className="max-w-[68ch] text-base leading-relaxed">{r.payload?.map((x) => x.contentString).join(" ")}</p>}
+                    />
+                  );
+                })}
+              </ul>
+            )}
+          </Tab>
+        )}
+        {can.has("Observation") && (
+          <Tab id="vitals" label={t.file.vitals} count={vitals.length} sheet={vitals.length > 0}>
+            {vitals.length === 0 ? (
+              <Empty>{t.file.vitalsEmpty}</Empty>
+            ) : (
+              <ul className="divide-y divide-line">
+                {vitals.map((it) => (
+                  <Entry key={it.resource.id} item={it} title={L(it.resource)} value={obsValue(it.resource)} onHistory={hist(it.resource, L(it.resource))} />
                 ))}
               </ul>
             )}
-          </Section>
+          </Tab>
+        )}
 
-          {(can.has("DiagnosticReport") || can.has("Observation")) && (
-            <Section id="results" title={t.file.results} count={reports.length + labObs.length}>
-              {reports.length + labObs.length === 0 ? (
-                <Empty>{t.file.resultsEmpty}</Empty>
-              ) : (
-                <ul className="divide-y divide-line">
-                  {reports.map((it) => {
-                    const r = it.resource;
-                    return (
-                      <Entry key={r.id} item={it} title={L(r)} onHistory={hist(r, L(r))}
-                        sub={<>
-                          {typeof r.conclusion === "string" && <p>{r.conclusion}</p>}
-                          <p className={`text-xs font-semibold ${r.status === "final" ? "text-sign" : "text-amber-ink"}`}>{obsStatus(r.status)}</p>
-                        </>}
-                      />
-                    );
-                  })}
-                  {labObs.map((it) => {
-                    const r = it.resource;
-                    const st = validated.has(r.id) ? "final" : r.status;
-                    return (
-                      <Entry key={r.id} item={it} title={L(r)} value={obsValue(r)} onHistory={hist(r, L(r))}
-                        sub={<p className={`text-xs font-semibold ${st === "final" ? "text-sign" : "text-amber-ink"}`}>{obsStatus(st)}</p>}
-                      />
-                    );
-                  })}
-                </ul>
-              )}
-            </Section>
-          )}
-
-          {can.has("Communication") && (
-            <Section id="notes" title={t.file.notes} count={notes.length}>
-              {notes.length === 0 ? (
-                <Empty>{t.file.notesEmpty}</Empty>
-              ) : (
-                <ul className="divide-y divide-line">
-                  {notes.map((it) => {
-                    const r = it.resource as Resource & { payload?: { contentString?: string }[]; category?: { text?: string }[]; recipient?: { display?: string }[] };
-                    const handover = r.category?.some((c) => c.text === "handover");
-                    const to = r.recipient?.[0]?.display;
-                    const title = handover ? `${t.file.handover}${to ? ` : ${deptName(to, lang)}` : ""}` : t.file.notes;
-                    return (
-                      <Entry key={r.id} item={it} emphasis={handover} onHistory={hist(r, title)}
-                        title={handover ? <span className="text-sign">{title}</span> : undefined}
-                        sub={<p className="max-w-[68ch] text-base leading-relaxed">{r.payload?.map((x) => x.contentString).join(" ")}</p>}
-                      />
-                    );
-                  })}
-                </ul>
-              )}
-            </Section>
-          )}
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-10">
-          {can.has("Observation") && (
-            <Section id="vitals" title={t.file.vitals} count={vitals.length}>
-              {vitals.length === 0 ? (
-                <Empty>{t.file.vitalsEmpty}</Empty>
-              ) : (
-                <ul className="divide-y divide-line">
-                  {vitals.map((it) => (
-                    <Entry key={it.resource.id} item={it} title={L(it.resource)} value={obsValue(it.resource)} onHistory={hist(it.resource, L(it.resource))} />
-                  ))}
-                </ul>
-              )}
-            </Section>
-          )}
-
-          {(can.has("MedicationRequest") || can.has("MedicationAdministration")) && (
-            <Section id="meds" title={t.file.meds} count={meds.length}>
-              {meds.length === 0 ? (
-                <Empty>{t.file.medsEmpty}</Empty>
-              ) : (
-                <ul className="divide-y divide-line">
-                  {meds.map((it) => {
-                    const r = it.resource as Resource & { dosageInstruction?: { text?: string }[] };
-                    const kind = r.resourceType === "MedicationRequest" ? t.file.prescribed : r.resourceType === "MedicationDispense" ? t.file.dispensed : t.file.given;
-                    return (
-                      <Entry key={r.id} item={it} title={L(r)} onHistory={hist(r, L(r))}
-                        sub={<p className="text-sm"><span className="font-medium">{kind}</span>{r.dosageInstruction?.[0]?.text ? `${t.listSep}${r.dosageInstruction[0].text}` : ""}</p>}
-                      />
-                    );
-                  })}
-                </ul>
-              )}
-            </Section>
-          )}
-
-          {can.has("Specimen") && specimens.length > 0 && (
-            <Section id="specimens" title={t.file.specimens} count={specimens.length}>
+        {(can.has("MedicationRequest") || can.has("MedicationAdministration")) && (
+          <Tab id="meds" label={t.file.meds} count={meds.length} sheet={meds.length > 0}>
+            {meds.length === 0 ? (
+              <Empty>{t.file.medsEmpty}</Empty>
+            ) : (
               <ul className="divide-y divide-line">
-                {specimens.map((it) => (
-                  <Entry key={it.resource.id} item={it} title={L(it.resource)} onHistory={hist(it.resource, L(it.resource))} />
-                ))}
+                {meds.map((it) => {
+                  const r = it.resource as Resource & { dosageInstruction?: { text?: string }[] };
+                  const kind = r.resourceType === "MedicationRequest" ? t.file.prescribed : r.resourceType === "MedicationDispense" ? t.file.dispensed : t.file.given;
+                  return (
+                    <Entry key={r.id} item={it} title={L(r)} onHistory={hist(r, L(r))}
+                      sub={<p className="text-sm"><span className="font-medium">{kind}</span>{r.dosageInstruction?.[0]?.text ? `${t.listSep}${r.dosageInstruction[0].text}` : ""}</p>}
+                    />
+                  );
+                })}
               </ul>
-            </Section>
-          )}
-        </div>
-      </div>
+            )}
+          </Tab>
+        )}
+
+        {can.has("Specimen") && specimens.length > 0 && (
+          <Tab id="specimens" label={t.file.specimens} count={specimens.length} sheet={specimens.length > 0}>
+            <ul className="divide-y divide-line">
+              {specimens.map((it) => (
+                <Entry key={it.resource.id} item={it} title={L(it.resource)} onHistory={hist(it.resource, L(it.resource))} />
+              ))}
+            </ul>
+          </Tab>
+        )}
+      </Tabs>
 
       {open && <HistoryDrawer type={open.type} id={open.id} title={open.title} onClose={() => setOpen(null)} />}
     </>
