@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+/* Nabd tokens: the green of Algerian hospital signage on wall-tile grey. */
+@theme {
+  --color-sign: #0e5a45;        /* vert enseigne: sign panel, primary action */
+  --color-sign-deep: #0a4535;   /* pressed / hover */
+  --color-tile: #edf1ee;        /* faïence: page background */
+  --color-ink: #1b2a25;         /* encre: body text (13:1 on tile) */
+  --color-ink-soft: #4a5c56;    /* secondary text (6.4:1 on tile) */
+  --color-rule: #6b7f78;        /* input borders (3.9:1 on tile) */
+  --color-lamp-ok: #3fbf7f;     /* connected, on the green panel */
+  --color-lamp-warn: #e0a526;   /* working offline, on the green panel */
+  --color-lamp-stop: #f07167;   /* rebuilding, on the green panel */
+  --color-alert: #b3261e;       /* errors on tile (5.9:1) */
+  --color-amber-ink: #7a4f00;   /* warnings on tile */
+
+  --font-sans: "Inter Variable", "Noto Kufi Arabic Variable", system-ui, sans-serif;
+  --font-arabic: "Noto Kufi Arabic Variable", "Inter Variable", system-ui, sans-serif;
+
+  /* Scale from The Elements of Typographic Style: 14 16 18 24 36 60 */
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 2.25rem;
+  --text-3xl: 3.75rem;
+}
+
+html {
+  background: var(--color-tile);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  /* Inter alternates that keep IDs readable: l with a tail (cv05), I with
+     serifs (cv08), 1 with a flag (cv01). */
+  font-feature-settings: "cv01", "cv05", "cv08";
+}
+html[dir="rtl"] {
+  font-family: var(--font-arabic);
+}
+/* Kufi needs more air than Latin at the same size. */
+html[dir="rtl"] body {
+  line-height: 1.75;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-sign);
+  outline-offset: 2px;
+}
+.on-sign :focus-visible {
+  outline-color: #fff;
+}
+
+/* The one moving thing: the lamp eases between states; while the PC is
+   rebuilding it breathes slowly to show work is in progress. */
+.lamp {
+  transition: background-color 400ms ease, box-shadow 400ms ease;
+}
+.lamp-busy {
+  animation: breathe 2.4s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--color-lamp-stop) 15%, transparent); }
+}
+.spin {
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
