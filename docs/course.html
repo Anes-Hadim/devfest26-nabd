@@ -224,7 +224,7 @@ code{font-size:14px;background:var(--paper);padding:1px 5px;border-radius:4px;ov
    <tr><td><code>nabd/core/store.py</code>, <code>rules.py</code>, <code>app.py</code></td><td>One department: its notebook, the quota checks, copying from the other departments</td><td>2, 3</td></tr>
    <tr><td><code>nabd/gateway/state.py</code></td><td>The shared notebook's recipe: given the same lines in the same order, every hospital computes the same decisions</td><td>4, 6, 7</td></tr>
    <tr><td><code>nabd/gateway/ledger.py</code></td><td>Raft: passing lines between hospitals, 2 of 3 makes a line final</td><td>4, 7</td></tr>
-   <tr><td><code>nabd/gateway/crypto.py</code></td><td>Signatures, the locked box, the sealed key pieces, the key cut in three</td><td>4, 5</td></tr>
+   <tr><td><code>nabd/gateway/crypto.py</code></td><td>Signatures, the locked box, the sealed key pieces, the key cut in three. All from well-known libraries (PyCA cryptography, libsodium, pycryptodome): no home-made cryptography</td><td>4, 5</td></tr>
    <tr><td><code>nabd/gateway/node.py</code></td><td>The gateway: publish a file, read a file, the outbox, accepting a referral</td><td>5, 6, 7</td></tr>
    <tr><td><code>nabd/learner/client.py</code></td><td>The small program used by pharmacies, clinics and labs</td><td>8</td></tr>
    <tr><td><code>nabd/core/worklist.py</code></td><td>Each department's to-do list, and how far each order got (lab, imaging, surgery, pharmacy)</td><td>2</td></tr>

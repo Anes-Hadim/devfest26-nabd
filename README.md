@@ -195,11 +195,11 @@ tests/                   unit tests, no network needed
 | HTTP API | FastAPI, Uvicorn, Pydantic | Yes (MIT / BSD) | Small, typed, self-documenting (`/docs` on every node) |
 | Storage | SQLite (WAL mode), one file per department | Yes (public domain) | No database server to install or administer; survives power cuts |
 | Consensus between hospitals | PySyncObj (Raft) | Yes (MIT) | A well-understood algorithm, no external service |
-| Cryptography | PyCA `cryptography`: Ed25519, X25519, AES-GCM, HKDF; scrypt from the standard library | Yes (Apache / BSD) | Audited, standard algorithms |
+| Cryptography | PyCA `cryptography` (Ed25519 signatures, AES-GCM), libsodium through PyNaCl (sealed boxes), pycryptodome (Shamir secret sharing), scrypt from the standard library | Yes (Apache / BSD) | **No hand-written cryptography**: only widely audited libraries |
 | HTTP client | httpx | Yes (BSD) | |
 | Data model | HL7 FHIR R4 resources | Open standard | What other hospital systems can read |
 | Third-party services at run time | **None**: no cloud, no external identity provider, no internet | — | Autonomy criterion |
 
 ## Credits and license
 
-Open-source dependencies: FastAPI, Uvicorn, httpx, Pydantic, cryptography, PySyncObj. MIT license (see `LICENSE`). Data model based on HL7 FHIR R4. AI assistance was used for drafting code; all design decisions are explained and owned by the team.
+Open-source dependencies: FastAPI, Uvicorn, httpx, Pydantic, cryptography, PyNaCl (libsodium), pycryptodome, PySyncObj. MIT license (see `LICENSE`). Data model based on HL7 FHIR R4. AI assistance was used for drafting code; all design decisions are explained and owned by the team.

@@ -49,6 +49,9 @@ class IndexLedger(SyncObj):
         # Make the snapshot carry the index state (and nothing unpicklable).
         # Without this, snapshots either fail or silently omit the state, and a
         # hospital restarting after log compaction would rebuild a wrong index.
+        # `__properies` (sic) is PySyncObj's private set of attributes excluded from
+        # snapshots; it is not public API, so requirements.txt pins pysyncobj==0.3.17
+        # and test_raft_snapshot_keeps_index_state fails if an upgrade changes it.
         self._SyncObj__properies.discard("state")
 
     @replicated
