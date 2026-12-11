@@ -27,7 +27,7 @@ import httpx
 from nabd.gateway import crypto
 from nabd.gateway.ledger import IndexLedger, NoQuorum
 from nabd.gateway.state import PHYSICIAN_ROLES, IndexState
-from nabd.shared.catalog import can_read
+from nabd.shared.organisation import DEFAULT, Organisation
 from nabd.shared.hlc import HLC
 from nabd.shared.util import canonical, new_id, sha256_hex
 
@@ -73,6 +73,9 @@ class Gateway:
         self.auth = None  # set by load_gateway: offline login, signed sessions
         self.me = genesis["members"][org]
         self.topology = topology or {}
+        # this hospital's own rules on who may read what (the same file its department PCs read)
+        self.organisation = (Organisation(list(self.topology["departments"]), self.topology.get("organisation"))
+                             if self.topology.get("departments") else DEFAULT)
         os.makedirs(data_dir, exist_ok=True)
         self.db = sqlite3.connect(os.path.join(data_dir, "gateway.sqlite"), check_same_thread=False,
                                   isolation_level=None)
@@ -351,7 +354,7 @@ class Gateway:
             kept = []
             for e in doc.get("entry", []):
                 rt = e.get("resource", {}).get("resourceType")
-                if can_read(user["role"], rt):
+                if self.organisation.can_read(user["role"], rt):
                     kept.append(e)
                 else:
                     withheld.append(rt)

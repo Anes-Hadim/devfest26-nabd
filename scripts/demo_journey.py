@@ -378,8 +378,8 @@ def agree():
 heads, _ = wait(agree, timeout=15)
 same = True
 print(f"  {OK if same else NO} all hospitals hold the same index: height={heads['H-B']['height']} head={heads['H-B']['head'][:16]}…")
-v = http.get(f"{A['admission']}/audit", headers=tok("H-A", "admission_officer")).json()["verify"]
-print(f"  {OK if v['ok'] else NO} admission audit chain intact: {v['checked']} entries")
+v = http.get(f"{A['admission']}/audit", headers=tok("H-A", "privacy_officer")).json()["verify"]
+print(f"  {OK if v['ok'] else NO} admission audit chain intact (checked by the privacy officer): {v['checked']} entries")
 log = http.get(f"{GW['H-B']}/index/log", params={"limit": 6}, headers=tok("H-B", "admission_officer")).json()["items"]
 for e in log:
     print(f"     #{e['height']:<3} {e['org']:5s} {e['kind']:15s} {e['status']:9s} {e.get('reason') or ''}")
@@ -454,4 +454,25 @@ print(f"     beds: {[(b['pool'], b['occupied'], b['total']) for b in rep['beds']
       f"declarations overdue: {rep['declarations_overdue']}")
 denied = http.get(f"{A['admission']}/resources/Patient", headers=tok("H-A", "hospital_manager")).status_code
 print(f"  {OK if denied == 403 else NO} the manager cannot open a patient record ({denied})")
+step("16. Every hospital its own organisation: EHS C has no laboratory department")
+cat = http.get(f"{C['admission']}/catalog").json()
+print(f"  {OK} EHS C's file names its departments ({cat['labels']['admission']['fr']}, {cat['labels']['ward']['fr']}) "
+      f"and puts its lab staff at {cat['role_departments']['lab_technician']}; safety rules unchanged")
+pid4 = cmd(C["admission"], "H-C", "admission_officer", "patient.registered",
+           {"name": [{"family": "Khelifi", "given": ["Rachid"]}], "gender": "male", "birthDate": "1950-02-14"})["resource"]["id"]
+enc4 = cmd(C["admission"], "H-C", "er_physician", "encounter.opened",
+           {"subject": ref("Patient", pid4), "status": "in-progress", "class": {"code": "EMER"}})["resource"]["id"]
+sr4 = cmd(C["admission"], "H-C", "er_physician", "lab.ordered",
+          {"subject": ref("Patient", pid4), "code": {"text": "Blood glucose"}, "status": "active",
+           "encounter": ref("Encounter", enc4)})["resource"]["id"]
+todo4 = http.get(f"{C['admission']}/worklist", headers=tok("H-C", "lab_technician")).json()["to_do"]
+print(f"  {OK if any(o['order']['ref'] == f'ServiceRequest/{sr4}' for o in todo4) else NO} the order lands on the "
+      f"emergency PC's to-do list, where EHS C's lab bench is")
+cmd(C["admission"], "H-C", "lab_technician", "specimen.collected",
+    {"subject": ref("Patient", pid4), "type": {"text": "Capillary blood"}, "status": "available",
+     "request": [ref("ServiceRequest", sr4)]})
+r = http.post(f"{A['admission']}/commands", headers=tok("H-A", "lab_technician"),
+              json={"type": "specimen.collected", "resource": {"subject": ref("Patient", pid)}, "body": {}})
+print(f"  {OK if r.status_code == 403 else NO} at CHU A, which has a laboratory, the same role is refused on the "
+      f"emergency PC ({r.status_code}: {r.json()['detail']})")
 print("\nDemo complete.")

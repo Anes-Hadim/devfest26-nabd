@@ -7,6 +7,7 @@ import { api, ApiError, Unreachable } from "@/api/client";
 import { DEMO_PASSWORD, DEMO_USERS, ROLE_DEPARTMENT, homeFor, wrongDepartment } from "@/api/roles";
 import { NODES, nodeIsFixed, nodeRef, nodeUrl, setNodeUrl } from "@/api/nodes";
 import { useNodeStatus } from "@/api/useNodeStatus";
+import { useCatalog } from "@/api/useCatalog";
 import { useAuth } from "@/auth/AuthContext";
 import DemoAccounts from "@/components/DemoAccounts";
 import DepartmentSign from "@/components/DepartmentSign";
@@ -34,6 +35,7 @@ export default function Login() {
   const { user, ready, signIn } = useAuth();
   const router = useRouter();
   const { status, state, refresh } = useNodeStatus();
+  useCatalog(); // this hospital's own department names and role placement, before anyone signs in
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");

@@ -119,3 +119,18 @@ def public(user: dict) -> dict:
 
 def session_secret(hospital: str, topology: dict | None) -> str:
     return os.environ.get("NABD_SESSION_SECRET") or (topology or {}).get("session_secret") or f"session-{hospital}-dev"
+
+
+def secret_ok(given: str, expected: str) -> bool:
+    """Constant-time comparison for the LAN and admin tokens."""
+    import hmac
+    return bool(given) and hmac.compare_digest(given.encode(), expected.encode())
+
+
+def admin_token() -> str | None:
+    """The operator key for failure controls and enrollment votes. A real installation
+    (demo tokens off) must set its own NABD_ADMIN_TOKEN: the public default is refused there."""
+    tok = os.environ.get("NABD_ADMIN_TOKEN")
+    if tok:
+        return tok
+    return "admin-dev" if demo_tokens_allowed() else None

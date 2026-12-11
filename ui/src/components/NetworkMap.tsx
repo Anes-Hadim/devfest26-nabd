@@ -17,6 +17,7 @@ const S = {
   inSync: { fr: "à jour", ar: "متزامن" },
   behind: { fr: "en retard", ar: "متأخر" },
   rebuilding: { fr: "reconstruction", ar: "إعادة بناء" },
+  otherConfig: { fr: "autre fichier d'organisation", ar: "ملف تنظيم مختلف" },
   isolated: { fr: "coupé", ar: "معزول" },
   frozen: { fr: "figé", ar: "مجمد" },
   stopped: { fr: "arrêté", ar: "متوقف" },
@@ -24,7 +25,7 @@ const S = {
 } satisfies Record<string, L>;
 
 type Status = {
-  events?: number; fingerprint?: string; recovering?: boolean; isolated?: boolean;
+  events?: number; fingerprint?: string; recovering?: boolean; isolated?: boolean; organisation?: string; label?: { fr?: string; ar?: string } | null;
   raft?: { state?: string }; quorum?: boolean; height?: number; outbox_pending?: number;
 };
 
@@ -81,6 +82,9 @@ export default function NetworkMap({ items }: { items: Service[] }) {
           const depts = items.filter((i) => i.kind === "department" && i.hospital === h);
           const fps = depts.map((d) => st(d).fingerprint).filter(Boolean) as string[];
           const common = fps.sort((a, b) => fps.filter((x) => x === b).length - fps.filter((x) => x === a).length)[0];
+          // every PC of a hospital must read the same organisation file (who may do what)
+          const orgs = depts.map((d) => st(d).organisation).filter(Boolean) as string[];
+          const orgCommon = orgs.sort((a, b) => orgs.filter((x) => x === b).length - orgs.filter((x) => x === a).length)[0];
           return (
             <section key={h} aria-label={hospitalName(h, lang)} className="min-w-0 px-4 py-4">
               <p className="text-sm font-semibold">{hospitalName(h, lang)} <span className="font-normal text-ink-faint">· {tr("lan")}</span></p>
@@ -102,13 +106,14 @@ export default function NetworkMap({ items }: { items: Service[] }) {
                   const label =
                     d.state !== "up" ? tr(d.state === "isolated" ? "isolated" : d.state === "frozen" ? "frozen" : "stopped")
                       : s.recovering ? tr("rebuilding")
+                      : s.organisation && s.organisation !== orgCommon ? tr("otherConfig")
                         : s.fingerprint === common ? tr("inSync") : tr("behind");
-                  const warn = d.state === "up" && (s.recovering || s.fingerprint !== common);
+                  const warn = d.state === "up" && (s.recovering || s.fingerprint !== common || (!!s.organisation && s.organisation !== orgCommon));
                   return (
                     <li key={d.name} className="min-w-0 rounded-md border border-line px-2 py-1.5" title={s.fingerprint}>
                       <p className="flex items-center gap-1.5 text-[13px] font-medium">
                         <span aria-hidden className={`size-2 shrink-0 rounded-full ${tone(d.state, warn)}`} />
-                        <span className="truncate">{deptName(dept, lang)}</span>
+                        <span className="truncate">{s.label?.[lang] ?? deptName(dept, lang)}</span>
                       </p>
                       <p className="num mt-0.5 truncate text-[11px] text-ink-soft">
                         {label}{d.state === "up" && s.events !== undefined ? ` · ${tr("events", { n: s.events })}` : ""}

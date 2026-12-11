@@ -26,8 +26,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from nabd.core import worklist
 from nabd.core.rules import build_event
 from nabd.core.store import Rejected, Store
-from nabd.shared.auth import Auth, LoginFailed, public, session_secret
-from nabd.shared.catalog import CATALOG, DEPARTMENTS, READ_SCOPES, can_read
+from nabd.shared.auth import Auth, LoginFailed, admin_token, public, secret_ok, session_secret
+from nabd.shared.catalog import AUDIT_READERS, DEPARTMENTS
+from nabd.shared.organisation import DEFAULT, Organisation, OrganisationError
 from nabd.shared.events import Command
 from nabd.shared.hlc import HLC
 from nabd.shared.util import normalize_name
@@ -44,7 +45,7 @@ class Ctx:
     users: dict
     peers: dict
     lan_token: str
-    admin_token: str
+    admin_token: str | None
     match_secret: str
     stale_after: float
     isolated: bool = False
@@ -58,6 +59,7 @@ class Ctx:
     recovered_in_s: float | None = None
     stop: threading.Event = field(default_factory=threading.Event)
     auth: Auth | None = None  # offline login (signed sessions); None in unit tests
+    org: Organisation = DEFAULT  # this hospital's departments, roles and who may do what
 
 
 def load_ctx() -> Ctx:
@@ -67,6 +69,12 @@ def load_ctx() -> Ctx:
         raise SystemExit(f"unknown department {dept}")
     topo_path = os.environ.get("NABD_TOPOLOGY", os.path.join(ROOT, "config", f"{hospital}.json"))
     topo = json.load(open(topo_path))
+    if dept not in topo["departments"]:
+        raise SystemExit(f"{hospital} has no {dept} department in {topo_path}")
+    try:
+        org = Organisation(list(topo["departments"]), topo.get("organisation"))
+    except OrganisationError as e:
+        raise SystemExit(f"{topo_path}: {e}")
     data_dir = os.environ.get("NABD_DATA_DIR", os.path.join(ROOT, "data", hospital))
     os.makedirs(data_dir, exist_ok=True)
     store = Store(os.path.join(data_dir, f"{dept}.sqlite"), dept)
@@ -79,10 +87,10 @@ def load_ctx() -> Ctx:
                           holidays=list(topo.get("public_holidays", [])))  # religious holidays, set each year
     return Ctx(hospital=hospital, department=dept, store=store, hlc=HLC(f"{hospital}/{dept}", store.last_hlc()),
                users=users, peers=peers, lan_token=os.environ.get("NABD_LAN_TOKEN", topo.get("lan_token", "lan-dev")),
-               admin_token=os.environ.get("NABD_ADMIN_TOKEN", "admin-dev"),
+               admin_token=admin_token(),
                match_secret=os.environ.get("NABD_MATCH_SECRET", topo.get("match_secret", "match-dev")),
                stale_after=float(topo.get("stale_after_seconds", 20)),
-               recovering=store.is_empty() and bool(peers), auth=auth)
+               recovering=store.is_empty() and bool(peers), auth=auth, org=org)
 
 
 class Login(BaseModel):
@@ -151,7 +159,7 @@ def create_app(ctx: Ctx | None = None, replicate: bool = True) -> FastAPI:
     def lan_peer(x_nabd_lan: str = Header(default="")):
         if ctx.isolated:
             raise HTTPException(503, "department isolated (simulated network cut)")
-        if x_nabd_lan != ctx.lan_token:
+        if not secret_ok(x_nabd_lan, ctx.lan_token):
             raise HTTPException(401, "not a peer of this hospital")
 
     def freshness(row: dict) -> dict:
@@ -208,7 +216,7 @@ def create_app(ctx: Ctx | None = None, replicate: bool = True) -> FastAPI:
 
     # --------------------------------------------------------------- reads
     def check_read(user, rtype):
-        if not can_read(user["role"], rtype):
+        if not ctx.org.can_read(user["role"], rtype):
             ctx.store.audit(user, "read", rtype, "denied")
             raise HTTPException(403, f"role {user['role']} may not read {rtype}")
 
@@ -256,14 +264,14 @@ def create_app(ctx: Ctx | None = None, replicate: bool = True) -> FastAPI:
     @app.get("/worklist")
     def get_worklist(include_done: bool = False, user: dict = Depends(current_user)):
         """What waits for this department, how far its own orders got, its patients, its held items."""
-        out = worklist.worklist(ctx.store, ctx.department, user["role"], include_done)
+        out = worklist.worklist(ctx.store, ctx.department, user["role"], include_done, org=ctx.org)
         ctx.store.audit(user, "worklist", ctx.department, f"ok:{len(out['to_do'])}+{len(out['my_orders'])}")
         return out | {"isolated": ctx.isolated, "stale_departments": stale_departments()}
 
     @app.get("/orders/status")
     def order_status(patient: str, user: dict = Depends(current_user)):
         """Fulfilment status of every order for one patient (pharmacy, lab, imaging, surgery)."""
-        items = worklist.orders(ctx.store, user["role"], patient)
+        items = worklist.orders(ctx.store, user["role"], patient, org=ctx.org)
         ctx.store.audit(user, "orders", f"Patient/{patient}", f"ok:{len(items)}")
         return {"patient": patient, "items": items, "stale_departments": stale_departments()}
 
@@ -308,6 +316,8 @@ def create_app(ctx: Ctx | None = None, replicate: bool = True) -> FastAPI:
                       for p in ctx.store.peers()],
             "parked": len(ctx.store.parked()),
             "held": len(ctx.store.search("Task", status="requested")),
+            "organisation": ctx.org.fingerprint,  # must be the same on every PC of the hospital
+            "label": ctx.org.labels.get(ctx.department),  # this hospital's own name for the department
         }
 
     @app.get("/parked")
@@ -316,20 +326,21 @@ def create_app(ctx: Ctx | None = None, replicate: bool = True) -> FastAPI:
 
     @app.get("/audit")
     def audit(user: dict = Depends(current_user), limit: int = 200):
+        # who read which record: for the people who answer for it, not for every member of staff
+        if user["role"] not in AUDIT_READERS:
+            ctx.store.audit(user, "read:audit", ctx.department, "denied")
+            raise HTTPException(403, "only the privacy officer and the manager read the audit log")
         return {"items": ctx.store.audit_rows(limit), "verify": ctx.store.audit_verify()}
 
     @app.get("/catalog")
     def catalog():
         """The operation catalog, so UIs can build forms and buttons per role."""
-        return {"departments": DEPARTMENTS,
-                "operations": [{"type": s.type, "resource": s.resource, "op": s.op, "safety": s.safety,
-                                "roles": sorted(s.roles), "description": s.description} for s in CATALOG.values()],
-                "read_scopes": {k: sorted(v) for k, v in READ_SCOPES.items()}}
+        return ctx.org.catalog()
 
     # ------------------------------------------- demo: simulate a cable cut
     @app.post("/admin/network")
     def network(payload: dict, x_nabd_admin: str = Header(default="")):
-        if x_nabd_admin != ctx.admin_token:
+        if not ctx.admin_token or not secret_ok(x_nabd_admin, ctx.admin_token):
             raise HTTPException(401, "admin token required")
         ctx.isolated = bool(payload.get("isolated"))
         ctx.store.audit({"user_id": "admin", "role": "admin"}, "network", ctx.department,
@@ -340,7 +351,7 @@ def create_app(ctx: Ctx | None = None, replicate: bool = True) -> FastAPI:
     def force_recovery(x_nabd_admin: str = Header(default="")):
         """Leave rebuild mode without waiting for every peer (e.g. another PC is
         also dead). A human decision: whatever only that PC held is still missing."""
-        if x_nabd_admin != ctx.admin_token:
+        if not ctx.admin_token or not secret_ok(x_nabd_admin, ctx.admin_token):
             raise HTTPException(401, "admin token required")
         if ctx.recovering:
             finish_recovery(ctx, forced=True)
