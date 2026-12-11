@@ -1,5 +1,6 @@
 """Shared-index state machine and crypto, tested without Raft or HTTP."""
 import itertools
+import pickle
 
 import pytest
 
@@ -62,7 +63,8 @@ def test_access_policy(net):
     assert s.decisions["q4"]["break_glass"]
 
 
-def test_only_owner_corrects_and_concurrent_versions_dispute(net):
+@pytest.mark.parametrize("chosen", [2, 3])
+def test_only_owner_corrects_and_concurrent_versions_dispute(net, chosen):
     keys, g = net
     s = IndexState(g)
     s.apply(put(keys))
@@ -70,6 +72,14 @@ def test_only_owner_corrects_and_concurrent_versions_dispute(net):
     assert s.apply(put(keys, v=2, parent=1))["status"] == "accepted"
     assert s.apply(put(keys, v=3, parent=1))["status"] == "disputed"   # made against an old version
     assert s.records["r1"]["current"] == 2
+    assert s.apply(put(keys, v=3, parent=1))["status"] == "rejected"
+    assert len(s.disputes) == 1
+    decision = {"record_id": "r1", "version": chosen}
+    assert s.apply(entry(keys, "H-B", "record.resolve", decision))["status"] == "rejected"
+    assert s.apply(entry(keys, "H-A", "record.resolve", decision))["status"] == "accepted"
+    assert not s.disputes and not s.records["r1"]["candidates"]
+    assert s.records["r1"]["current"] == chosen
+    assert set(s.records["r1"]["versions"]) == {"1", "2", "3"}
 
 
 def test_identity_conflict_is_flagged_not_merged(net):
@@ -180,6 +190,16 @@ def test_raft_snapshot_keeps_index_state(net, tmp_path):
     assert (led2.state.height, led2.state.head) == (height, head)
     assert len(led2.state.records) == 8
     led2.destroy()
+
+
+def test_pre_review_snapshot(net):
+    _, g = net
+    state = IndexState(g)
+    del state.reviews
+    restored = pickle.loads(pickle.dumps(state))
+    assert restored.reviews == {} and restored.head == state.head
+    restored.reviews["example"] = {"verdict": "justified"}
+    assert pickle.loads(pickle.dumps(restored)).reviews == restored.reviews
 
 
 def test_break_glass_review(net):

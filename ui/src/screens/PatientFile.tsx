@@ -9,11 +9,14 @@ import type { Item, Order, Pool, Resource } from "@/api/types";
 import { readable, useCatalog } from "@/api/useCatalog";
 import { usePoll } from "@/api/usePoll";
 import { useAuth } from "@/auth/AuthContext";
+import { Tab, Tabs } from "@/components/Tabs";
+import DetailRow from "@/components/DetailRow";
+import DetailDialog from "@/components/DetailDialog";
 import AppShell from "@/components/AppShell";
 import HistoryDrawer from "@/components/HistoryDrawer";
 import { IconBack, IconPlus } from "@/components/icons";
 import { openAction, useAllowedSpecs } from "@/actions/open";
-import { Empty, LoadState, OrderRow, Provenance, Section, Tag } from "@/components/ui";
+import { Empty, LoadState, OrderRow, Provenance, Tag } from "@/components/ui";
 import { usePatients } from "@/api/usePatients";
 import { fill, useI18n } from "@/i18n";
 import { useFormat } from "@/i18n/format";
@@ -22,8 +25,17 @@ import { useAge } from "@/screens/Worklist";
 import { term } from "@/i18n/operations";
 
 const TYPES = [
-  "Encounter", "Observation", "Communication", "MedicationRequest", "MedicationAdministration", "MedicationDispense",
-  "DiagnosticReport", "Specimen", "Coverage", "Consent", "Procedure",
+  "Encounter",
+  "Observation",
+  "Communication",
+  "MedicationRequest",
+  "MedicationAdministration",
+  "MedicationDispense",
+  "DiagnosticReport",
+  "Specimen",
+  "Coverage",
+  "Consent",
+  "Procedure",
 ] as const;
 type T = (typeof TYPES)[number];
 
@@ -54,31 +66,61 @@ async function loadFile(tok: string, id: string, can: Set<string>): Promise<File
 
 type Open = { type: string; id: string; title: string } | null;
 
-function Entry({ item, title, value, sub, onHistory, emphasis }: {
-  item: Item; title?: ReactNode; value?: ReactNode; sub?: ReactNode; onHistory: () => void; emphasis?: boolean;
+function Entry({
+  item,
+  title,
+  value,
+  sub,
+  status,
+  onHistory,
+}: {
+  item: Item;
+  title: string;
+  value?: ReactNode;
+  sub?: ReactNode;
+  status?: ReactNode;
+  onHistory: () => void;
 }) {
+  const { t } = useI18n();
   const fmt = useFormat();
   const up = updatedMs(item.resource);
   return (
-    <li className={`px-4 py-3 ${emphasis ? "bg-sign-tint/60" : ""}`}>
-      {(title || value) && (
-        <div className="flex items-baseline justify-between gap-4">
-          <p className="min-w-0 text-sm font-semibold">{title}</p>
-          {value && <p className="num shrink-0 text-base font-semibold">{value}</p>}
+    <DetailRow
+      title={title}
+      subtitle={up ? fmt.ago(up) : undefined}
+      summary={
+        <span className="flex flex-wrap items-center justify-end gap-2">
+          {item.freshness.stale && <Tag tone="warn">{t.prov.staleShort}</Tag>}
+          {status}
+          {value && <b className="num">{value}</b>}
+        </span>
+      }
+    >
+      {(close) => (
+        <div className="space-y-3 text-sm">
+          {status}
+          {value && <p className="num text-lg font-semibold">{value}</p>}
+          {sub}
+          <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+            {up && <span className="text-ink-soft">{fmt.dateTime(up)}</span>}
+            <Provenance
+              f={item.freshness}
+              onHistory={() => {
+                close();
+                onHistory();
+              }}
+            />
+          </div>
         </div>
       )}
-      {sub && <div className="mt-0.5 text-sm">{sub}</div>}
-      <p className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-ink-soft">
-        {up && <span>{fmt.ago(up)}</span>}
-        <Provenance f={item.freshness} onHistory={onHistory} />
-      </p>
-    </li>
+    </DetailRow>
   );
 }
 
 function Content() {
   const { t, lang } = useI18n();
   const allowedSpecs = useAllowedSpecs();
+  const [identityOpen, setIdentityOpen] = useState(false);
   const fmt = useFormat();
   const age = useAge();
   const { user } = useAuth();
@@ -94,7 +136,10 @@ function Content() {
   if (!id) return <p className="text-sm text-ink-soft">{t.file.missingId}</p>;
 
   const back = (
-    <Link href="/patients/" className="-ms-1.5 mb-4 inline-flex h-8 items-center gap-1 rounded-md px-1.5 text-sm font-medium text-ink-soft hover:bg-hover hover:text-ink">
+    <Link
+      href="/patients/"
+      className="-ms-1.5 mb-4 inline-flex h-8 items-center gap-1 rounded-md px-1.5 text-sm font-medium text-ink-soft hover:bg-hover hover:text-ink"
+    >
       <IconBack size={16} className="rtl:-scale-x-100" />
       {t.file.back}
     </Link>
@@ -105,7 +150,11 @@ function Content() {
     return (
       <>
         {back}
-        {notFound ? <p className="rounded-lg border border-dashed border-rule/60 px-4 py-3 text-sm">{t.file.notFound}</p> : <LoadState error={file.error} loading={file.loading || !catalog} onRetry={file.reload} />}
+        {notFound ? (
+          <p className="rounded-lg border border-dashed border-rule/60 px-4 py-3 text-sm">{t.file.notFound}</p>
+        ) : (
+          <LoadState error={file.error} loading={file.loading || !catalog} onRetry={file.reload} />
+        )}
       </>
     );
   }
@@ -128,15 +177,18 @@ function Content() {
   // A result entered by a technician stays "preliminary" on its Observation; the
   // biologist's validation is the final DiagnosticReport that cites it.
   const validated = new Set(
-    reports.filter((r) => r.resource.status === "final")
+    reports
+      .filter((r) => r.resource.status === "final")
       .flatMap((r) => ((r.resource.result as { reference: string }[] | undefined) ?? []).map((x) => refId(x.reference))),
   );
   const notes = [...(lists.Communication ?? [])].sort(byTime);
   const meds = [...(lists.MedicationRequest ?? []), ...(lists.MedicationDispense ?? []), ...(lists.MedicationAdministration ?? [])].sort(byTime);
   const specimens = [...(lists.Specimen ?? [])].sort(byTime);
   const canAct = allowedSpecs.some((x) => x.needsPatient);
-  const mergedInto = refId((p.link as { other?: { reference?: string }; type?: string }[] | undefined)?.find((l) => l.type === "replaced-by")?.other?.reference);
-  const obsStatus = (s?: string) => (s === "final" ? t.file.final : s === "preliminary" ? t.file.preliminary : s === "amended" ? t.file.amended : s ?? "");
+  const mergedInto = refId(
+    (p.link as { other?: { reference?: string }; type?: string }[] | undefined)?.find((l) => l.type === "replaced-by")?.other?.reference,
+  );
+  const obsStatus = (s?: string) => (s === "final" ? t.file.final : s === "preliminary" ? t.file.preliminary : s === "amended" ? t.file.amended : (s ?? ""));
 
   return (
     <>
@@ -146,101 +198,149 @@ function Content() {
         <p className="mb-5 rounded-md bg-amber-tint px-4 py-3 text-sm text-amber-ink">
           {t.file.merged}{" "}
           <Link href={`/patient/?id=${encodeURIComponent(mergedInto)}`} className="font-semibold underline underline-offset-4">
-            {byId.has(mergedInto) ? displayName(byId.get(mergedInto)!.resource) : mergedInto}
+            {byId.has(mergedInto) ? displayName(byId.get(mergedInto)!.resource) : t.ui.openFile}
           </Link>
         </p>
       )}
 
-      {/* Identity: what a wristband says, then the current stay */}
-      <section aria-label={name} className="mb-8 grid gap-x-10 gap-y-6 border-b border-line pb-7 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="min-w-0">
-          <p className="eyebrow mb-1.5">{[sex, age(p.birthDate)].filter(Boolean).join(" · ")}</p>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-            <h1 className="text-3xl font-semibold tracking-[-0.02em]">{name}</h1>
-            {canAct && (
-              <button type="button" onClick={() => openAction({ patient: p.id })}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-rule bg-white px-3 text-sm font-medium text-ink transition-colors hover:border-sign hover:text-sign">
-                <IconPlus size={16} /> {t.ui.forThis}
-              </button>
-            )}
-          </div>
-          <dl className="mt-5 grid grid-cols-2 gap-x-8 gap-y-3 text-sm sm:flex sm:flex-wrap">
-            {p.birthDate && (
-              <div>
-                <dt className="text-xs text-ink-soft">{t.patients.colBorn}</dt>
-                <dd className="num font-medium">{fmt.date(p.birthDate)}</dd>
-              </div>
-            )}
-            {nin && (
-              <div>
-                <dt className="text-xs text-ink-soft">{t.file.nin}</dt>
-                <dd dir="ltr" className="num text-start font-medium">{maskNin(nin)}</dd>
-              </div>
-            )}
-            {coverage && (
-              <div>
-                <dt className="text-xs text-ink-soft">{t.file.coverage}</dt>
-                <dd className="font-medium">{coverage.payor?.[0]?.display ?? coverage.status}</dd>
-              </div>
-            )}
-            {mother && (
-              <div>
-                <dt className="text-xs text-ink-soft">{t.file.mother}</dt>
-                <dd>
-                  <Link href={`/patient/?id=${encodeURIComponent(refId(mother))}`} className="font-medium text-sign underline decoration-sign/30 underline-offset-4 hover:decoration-sign">
-                    {byId.has(refId(mother)) ? displayName(byId.get(refId(mother))!.resource) : refId(mother)}
-                  </Link>
-                </dd>
-              </div>
-            )}
-            <div className="col-span-2 min-w-0">
-              <dt className="text-xs text-ink-soft">{t.file.localId}</dt>
-              <dd dir="ltr" className="num truncate text-start text-ink-soft">{p.id}</dd>
-            </div>
-          </dl>
-          <p className="mt-4">
-            <Provenance f={patient.freshness} onHistory={hist(p, name)} />
-          </p>
-        </div>
-
-        <div className="rounded-lg bg-white p-4 shadow-panel">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-sm font-semibold">{t.file.stay}</h2>
-            {encR && <Tag tone="ok">{encR.status ? t.encounter[encR.status] ?? encR.status : ""}</Tag>}
-          </div>
-          {encR ? (
-            <dl className="mt-3 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-sm">
-              {encR.class?.code && (
-                <>
-                  <dt className="text-ink-soft">{t.file.status}</dt>
-                  <dd className="font-medium">{t.encounter[encR.class.code] ?? encR.class.code}</dd>
-                </>
-              )}
-              {encR.reasonCode?.[0]?.text && (
-                <>
-                  <dt className="text-ink-soft">{t.file.reason}</dt>
-                  <dd>{encR.reasonCode[0].text}</dd>
-                </>
-              )}
-              <dt className="text-ink-soft">{t.file.responsible}</dt>
-              <dd className="font-medium">{deptName(enc!.freshness.owner, lang)}</dd>
+      <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="eyebrow mb-1">{[sex, age(p.birthDate)].filter(Boolean).join(" · ")}</p>
+          <h1 className="text-2xl font-semibold">{name}</h1>
+          {encR && enc && (
+            <p className="mt-1 text-sm text-ink-soft">
+              {deptName(enc.freshness.owner, lang)}
               {bed && (
                 <>
-                  <dt className="text-ink-soft">{t.file.bed}</dt>
-                  <dd>
-                    <span className="num font-semibold">{bed.unit}</span> <span className="text-ink-soft">· {bed.pool.label ?? bed.pool.pool_id}</span>
-                  </dd>
+                  {" "}
+                  · {t.file.bed} <bdi>{bed.unit}</bdi>
                 </>
               )}
-              <dd className="col-span-2 mt-1.5">
-                <Provenance f={enc!.freshness} onHistory={hist(encR, t.file.stay)} />
-              </dd>
-            </dl>
-          ) : (
-            <p className="mt-2 text-sm text-ink-soft">{t.file.noStay}</p>
+            </p>
           )}
         </div>
-      </section>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => setIdentityOpen(true)}
+            className="min-h-10 rounded-md px-3 text-sm font-medium text-sign underline underline-offset-4 hover:bg-hover"
+          >
+            {t.file.identity}
+          </button>
+          {canAct && (
+            <button
+              type="button"
+              onClick={() => openAction({ patient: p.id })}
+              className="inline-flex min-h-10 items-center gap-2 rounded-md bg-sign px-3 text-sm font-medium text-white hover:bg-sign-deep"
+            >
+              <IconPlus size={16} /> {t.ui.newAction}
+            </button>
+          )}
+        </div>
+      </header>
+      {identityOpen && (
+        <DetailDialog title={name} wide onClose={() => setIdentityOpen(false)}>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div>
+              <dl className="space-y-3 text-sm">
+                {p.birthDate && (
+                  <div>
+                    <dt className="text-xs text-ink-soft">{t.patients.colBorn}</dt>
+                    <dd className="num font-medium">{fmt.date(p.birthDate)}</dd>
+                  </div>
+                )}
+                {nin && (
+                  <div>
+                    <dt className="text-xs text-ink-soft">{t.file.nin}</dt>
+                    <dd dir="ltr" className="num text-start font-medium">
+                      {maskNin(nin)}
+                    </dd>
+                  </div>
+                )}
+                {coverage && (
+                  <div>
+                    <dt className="text-xs text-ink-soft">{t.file.coverage}</dt>
+                    <dd className="font-medium">{coverage.payor?.[0]?.display ?? coverage.status}</dd>
+                  </div>
+                )}
+                {mother && (
+                  <div>
+                    <dt className="text-xs text-ink-soft">{t.file.mother}</dt>
+                    <dd>
+                      <Link
+                        href={`/patient/?id=${encodeURIComponent(refId(mother))}`}
+                        className="font-medium text-sign underline decoration-sign/30 underline-offset-4 hover:decoration-sign"
+                      >
+                        {byId.has(refId(mother)) ? displayName(byId.get(refId(mother))!.resource) : t.ui.openFile}
+                      </Link>
+                    </dd>
+                  </div>
+                )}
+                <div className="col-span-2 min-w-0">
+                  <dt className="text-xs text-ink-soft">{t.file.localId}</dt>
+                  <dd className="num break-all text-ink-soft">
+                    <bdi dir="ltr">{p.id}</bdi>
+                  </dd>
+                </div>
+              </dl>
+              <p className="mt-4">
+                <Provenance
+                  f={patient.freshness}
+                  onHistory={() => {
+                    setIdentityOpen(false);
+                    hist(p, name)();
+                  }}
+                />
+              </p>
+            </div>
+
+            <div className="rounded-lg bg-tile p-4">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-sm font-semibold">{t.file.stay}</h2>
+                {encR && <Tag tone="ok">{encR.status ? (t.encounter[encR.status] ?? encR.status) : ""}</Tag>}
+              </div>
+              {encR ? (
+                <dl className="mt-3 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-sm">
+                  {encR.class?.code && (
+                    <>
+                      <dt className="text-ink-soft">{t.file.status}</dt>
+                      <dd className="font-medium">{t.encounter[encR.class.code] ?? encR.class.code}</dd>
+                    </>
+                  )}
+                  {encR.reasonCode?.[0]?.text && (
+                    <>
+                      <dt className="text-ink-soft">{t.file.reason}</dt>
+                      <dd>{encR.reasonCode[0].text}</dd>
+                    </>
+                  )}
+                  <dt className="text-ink-soft">{t.file.responsible}</dt>
+                  <dd className="font-medium">{deptName(enc!.freshness.owner, lang)}</dd>
+                  {bed && (
+                    <>
+                      <dt className="text-ink-soft">{t.file.bed}</dt>
+                      <dd>
+                        <span className="num font-semibold">{bed.unit}</span> <span className="text-ink-soft">· {bed.pool.label ?? bed.pool.pool_id}</span>
+                      </dd>
+                    </>
+                  )}
+                  <dd className="col-span-2 mt-1.5">
+                    <Provenance
+                      f={enc!.freshness}
+                      onHistory={() => {
+                        setIdentityOpen(false);
+                        hist(encR, t.file.stay)();
+                      }}
+                    />
+                  </dd>
+                </dl>
+              ) : (
+                <p className="mt-2 text-sm text-ink-soft">{t.file.noStay}</p>
+              )}
+            </div>
+          </div>
+        </DetailDialog>
+      )}
 
       {stale.length > 0 && (
         <p role="status" className="mb-8 rounded-lg bg-amber-tint px-4 py-3 text-sm text-amber-ink">
@@ -248,123 +348,129 @@ function Content() {
         </p>
       )}
 
-      <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_23rem]">
-        <div className="flex min-w-0 flex-col gap-10">
-          <Section id="orders" title={t.file.orders} count={orders.length}>
-            {orders.length === 0 ? (
-              <Empty>{t.file.ordersEmpty}</Empty>
+      <Tabs key={id} label={name}>
+        <Tab id="orders" label={t.file.orders} count={orders.length} sheet={orders.length > 0}>
+          {orders.length === 0 ? (
+            <Empty>{t.file.ordersEmpty}</Empty>
+          ) : (
+            <ul className="divide-y divide-line">
+              {orders.map((o) => (
+                <li key={o.order.ref}>
+                  <OrderRow o={o} perspective="patient" />
+                </li>
+              ))}
+            </ul>
+          )}
+        </Tab>
+
+        {(can.has("DiagnosticReport") || can.has("Observation")) && (
+          <Tab id="results" label={t.file.results} count={reports.length + labObs.length} sheet={reports.length + labObs.length > 0}>
+            {reports.length + labObs.length === 0 ? (
+              <Empty>{t.file.resultsEmpty}</Empty>
             ) : (
               <ul className="divide-y divide-line">
-                {orders.map((o) => (
-                  <li key={o.order.ref}>
-                    <OrderRow o={o} perspective="patient" />
-                  </li>
+                {reports.map((it) => {
+                  const r = it.resource;
+                  return (
+                    <Entry
+                      key={r.id}
+                      item={it}
+                      title={L(r)}
+                      onHistory={hist(r, L(r))}
+                      status={r.status && <Tag tone={r.status === "final" ? "ok" : "warn"}>{obsStatus(r.status)}</Tag>}
+                      sub={typeof r.conclusion === "string" && <p>{r.conclusion}</p>}
+                    />
+                  );
+                })}
+                {labObs.map((it) => {
+                  const r = it.resource;
+                  const st = validated.has(r.id) ? "final" : r.status;
+                  return (
+                    <Entry
+                      key={r.id}
+                      item={it}
+                      title={L(r)}
+                      value={obsValue(r)}
+                      onHistory={hist(r, L(r))}
+                      status={st && <Tag tone={st === "final" ? "ok" : "warn"}>{obsStatus(st)}</Tag>}
+                    />
+                  );
+                })}
+              </ul>
+            )}
+          </Tab>
+        )}
+
+        {can.has("Communication") && (
+          <Tab id="notes" label={t.file.notes} count={notes.length} sheet={notes.length > 0}>
+            {notes.length === 0 ? (
+              <Empty>{t.file.notesEmpty}</Empty>
+            ) : (
+              <ul className="divide-y divide-line">
+                {notes.map((it) => {
+                  const r = it.resource as Resource & {
+                    payload?: { contentString?: string }[];
+                    category?: { text?: string }[];
+                    recipient?: { display?: string }[];
+                  };
+                  const handover = r.category?.some((c) => c.text === "handover");
+                  const to = r.recipient?.[0]?.display;
+                  const title = handover ? `${t.file.handover}${to ? ` : ${deptName(to, lang)}` : ""}` : t.file.notes;
+                  return (
+                    <Entry
+                      key={r.id}
+                      item={it}
+                      title={title}
+                      onHistory={hist(r, title)}
+                      sub={<p className="max-w-[68ch] text-base leading-relaxed">{r.payload?.map((x) => x.contentString).join(" ")}</p>}
+                    />
+                  );
+                })}
+              </ul>
+            )}
+          </Tab>
+        )}
+        {can.has("Observation") && (
+          <Tab id="vitals" label={t.file.vitals} count={vitals.length} sheet={vitals.length > 0}>
+            {vitals.length === 0 ? (
+              <Empty>{t.file.vitalsEmpty}</Empty>
+            ) : (
+              <ul className="divide-y divide-line">
+                {vitals.map((it) => (
+                  <Entry key={it.resource.id} item={it} title={L(it.resource)} value={obsValue(it.resource)} onHistory={hist(it.resource, L(it.resource))} />
                 ))}
               </ul>
             )}
-          </Section>
+          </Tab>
+        )}
 
-          {(can.has("DiagnosticReport") || can.has("Observation")) && (
-            <Section id="results" title={t.file.results} count={reports.length + labObs.length}>
-              {reports.length + labObs.length === 0 ? (
-                <Empty>{t.file.resultsEmpty}</Empty>
-              ) : (
-                <ul className="divide-y divide-line">
-                  {reports.map((it) => {
-                    const r = it.resource;
-                    return (
-                      <Entry key={r.id} item={it} title={L(r)} onHistory={hist(r, L(r))}
-                        sub={<>
-                          {typeof r.conclusion === "string" && <p>{r.conclusion}</p>}
-                          <p className={`text-xs font-semibold ${r.status === "final" ? "text-sign" : "text-amber-ink"}`}>{obsStatus(r.status)}</p>
-                        </>}
-                      />
-                    );
-                  })}
-                  {labObs.map((it) => {
-                    const r = it.resource;
-                    const st = validated.has(r.id) ? "final" : r.status;
-                    return (
-                      <Entry key={r.id} item={it} title={L(r)} value={obsValue(r)} onHistory={hist(r, L(r))}
-                        sub={<p className={`text-xs font-semibold ${st === "final" ? "text-sign" : "text-amber-ink"}`}>{obsStatus(st)}</p>}
-                      />
-                    );
-                  })}
-                </ul>
-              )}
-            </Section>
-          )}
-
-          {can.has("Communication") && (
-            <Section id="notes" title={t.file.notes} count={notes.length}>
-              {notes.length === 0 ? (
-                <Empty>{t.file.notesEmpty}</Empty>
-              ) : (
-                <ul className="divide-y divide-line">
-                  {notes.map((it) => {
-                    const r = it.resource as Resource & { payload?: { contentString?: string }[]; category?: { text?: string }[]; recipient?: { display?: string }[] };
-                    const handover = r.category?.some((c) => c.text === "handover");
-                    const to = r.recipient?.[0]?.display;
-                    const title = handover ? `${t.file.handover}${to ? ` : ${deptName(to, lang)}` : ""}` : t.file.notes;
-                    return (
-                      <Entry key={r.id} item={it} emphasis={handover} onHistory={hist(r, title)}
-                        title={handover ? <span className="text-sign">{title}</span> : undefined}
-                        sub={<p className="max-w-[68ch] text-base leading-relaxed">{r.payload?.map((x) => x.contentString).join(" ")}</p>}
-                      />
-                    );
-                  })}
-                </ul>
-              )}
-            </Section>
-          )}
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-10">
-          {can.has("Observation") && (
-            <Section id="vitals" title={t.file.vitals} count={vitals.length}>
-              {vitals.length === 0 ? (
-                <Empty>{t.file.vitalsEmpty}</Empty>
-              ) : (
-                <ul className="divide-y divide-line">
-                  {vitals.map((it) => (
-                    <Entry key={it.resource.id} item={it} title={L(it.resource)} value={obsValue(it.resource)} onHistory={hist(it.resource, L(it.resource))} />
-                  ))}
-                </ul>
-              )}
-            </Section>
-          )}
-
-          {(can.has("MedicationRequest") || can.has("MedicationAdministration")) && (
-            <Section id="meds" title={t.file.meds} count={meds.length}>
-              {meds.length === 0 ? (
-                <Empty>{t.file.medsEmpty}</Empty>
-              ) : (
-                <ul className="divide-y divide-line">
-                  {meds.map((it) => {
-                    const r = it.resource as Resource & { dosageInstruction?: { text?: string }[] };
-                    const kind = r.resourceType === "MedicationRequest" ? t.file.prescribed : r.resourceType === "MedicationDispense" ? t.file.dispensed : t.file.given;
-                    return (
-                      <Entry key={r.id} item={it} title={L(r)} onHistory={hist(r, L(r))}
-                        sub={<p className="text-sm"><span className="font-medium">{kind}</span>{r.dosageInstruction?.[0]?.text ? `${t.listSep}${r.dosageInstruction[0].text}` : ""}</p>}
-                      />
-                    );
-                  })}
-                </ul>
-              )}
-            </Section>
-          )}
-
-          {can.has("Specimen") && specimens.length > 0 && (
-            <Section id="specimens" title={t.file.specimens} count={specimens.length}>
+        {(can.has("MedicationRequest") || can.has("MedicationDispense") || can.has("MedicationAdministration")) && (
+          <Tab id="meds" label={t.file.meds} count={meds.length} sheet={meds.length > 0}>
+            {meds.length === 0 ? (
+              <Empty>{t.file.medsEmpty}</Empty>
+            ) : (
               <ul className="divide-y divide-line">
-                {specimens.map((it) => (
-                  <Entry key={it.resource.id} item={it} title={L(it.resource)} onHistory={hist(it.resource, L(it.resource))} />
-                ))}
+                {meds.map((it) => {
+                  const r = it.resource as Resource & { dosageInstruction?: { text?: string }[] };
+                  const kind =
+                    r.resourceType === "MedicationRequest" ? t.file.prescribed : r.resourceType === "MedicationDispense" ? t.file.dispensed : t.file.given;
+                  return <Entry key={r.id} item={it} title={L(r)} onHistory={hist(r, L(r))} status={<Tag>{kind}</Tag>} sub={r.dosageInstruction?.[0]?.text} />;
+                })}
               </ul>
-            </Section>
-          )}
-        </div>
-      </div>
+            )}
+          </Tab>
+        )}
+
+        {can.has("Specimen") && specimens.length > 0 && (
+          <Tab id="specimens" label={t.file.specimens} count={specimens.length} sheet={specimens.length > 0}>
+            <ul className="divide-y divide-line">
+              {specimens.map((it) => (
+                <Entry key={it.resource.id} item={it} title={L(it.resource)} onHistory={hist(it.resource, L(it.resource))} />
+              ))}
+            </ul>
+          </Tab>
+        )}
+      </Tabs>
 
       {open && <HistoryDrawer type={open.type} id={open.id} title={open.title} onClose={() => setOpen(null)} />}
     </>

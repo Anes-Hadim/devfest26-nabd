@@ -25,9 +25,7 @@ const fr = {
 
   form: {
     title: "Connexion",
-    intro: "Entrez votre identifiant et votre mot de passe.",
     username: "Identifiant",
-    usernameHint: "Par exemple H-A-er_nurse",
     password: "Mot de passe",
     show: "Afficher le mot de passe",
     hide: "Masquer le mot de passe",
@@ -48,6 +46,7 @@ const fr = {
   },
 
   demo: {
+    technicalProfile: "Direction (outils techniques)",
     pc: "Poste (démo)",
     title: "Comptes de démonstration",
     note: "Visible en développement seulement. Mot de passe\u00a0:\u00a0nabd\u2011demo",
@@ -69,8 +68,7 @@ const fr = {
   login: {
     capsLock: "Majuscules activées",
     forgot: "Mot de passe oublié ? Adressez-vous au service informatique de l'hôpital.",
-    session: "La session se ferme avec l'onglet, et au plus tard après 12\u00a0h.",
-    demoShow: "Afficher les comptes de démonstration",
+    demoShow: "Profils suggérés",
   },
 
   ui: {
@@ -91,8 +89,8 @@ const fr = {
     cancel: "Annuler",
     back: "Retour",
     saved: "Enregistré sur ce poste",
-    held: "Enregistré, en attente des autres hôpitaux",
     savedHelp: "Les autres services le reçoivent dès qu'ils sont joignables, même si le réseau est coupé maintenant.",
+    held: "Enregistré, en attente des autres hôpitaux",
     openFile: "Ouvrir le dossier",
     another: "Autre saisie",
     nothing: "Votre rôle n'a rien à saisir sur ce poste.",
@@ -155,6 +153,7 @@ const fr = {
   },
 
   prov: {
+    staleShort: "Copie ancienne",
     here: "Tenu par ce service",
     copy: "Copie de {dept}, {t}",
     stale: "Copie de {dept}, sans nouvelles depuis {t}",
@@ -165,21 +164,21 @@ const fr = {
   work: {
     lateLabel: "En retard",
     title: "À faire",
+    tip: "Première fois ici ? Le bouton d'une ligne fait l'étape suivante ; « Nouvelle saisie » (touche N) fait tout le reste.",
+    tipLink: "Le guide en 2 minutes",
     hello: "Bonjour {name}",
-    intro: "Ce qui attend le service, et où en sont les demandes qu'il a envoyées.",
-    todo: "À faire par ce service",
-    todoEmpty: "Rien à faire pour le moment. Les nouvelles demandes s'affichent ici dès qu'elles arrivent sur ce poste.",
+    todo: "À traiter",
+    todoEmpty: "Aucune tâche en attente.",
     mine: "Demandes envoyées",
-    mineEmpty: "Aucune demande en cours. Les demandes envoyées aux autres services s'affichent ici avec leur avancement.",
+    mineEmpty: "Aucune demande en cours.",
     here: "Patients ici",
     hereEmpty: "Aucun patient pris en charge par ce service.",
     held: "En attente d'accord",
-    heldHelp: "Opérations qui attendent les autres hôpitaux ou une décision humaine.",
     heldEmpty: "Rien en attente.",
-    includeDone: "Afficher aussi les terminées",
+    completed: "Terminées",
+    completedEmpty: "Aucune tâche terminée.",
+    process: "Traiter",
     next: "Prochaine étape : {step}",
-    tip: "Première fois ici ? Le bouton vert d'une ligne fait l'étape suivante ; « Nouvelle saisie » (touche N) fait tout le reste.",
-    tipLink: "Le guide en 2 minutes",
     done: "Terminé",
     orderedBy: "Demandé par {dept}",
     performedBy: "Réalisé par {dept}",
@@ -192,7 +191,6 @@ const fr = {
 
   patients: {
     title: "Patients",
-    intro: "Tous les patients connus de ce poste, y compris les copies reçues des autres services.",
     search: "Rechercher un patient",
     searchHint: "Nom, prénom, NIN ou numéro de dossier",
     count: "{n} patients",
@@ -200,6 +198,7 @@ const fr = {
     none: "Aucun patient ne correspond à « {q} ».",
     empty: "Aucun patient enregistré sur ce poste.",
     colName: "Nom",
+    colSex: "Sexe",
     colAge: "Âge",
     colBorn: "Né(e) le",
     colNin: "NIN",
@@ -208,6 +207,7 @@ const fr = {
   },
 
   file: {
+    identity: "Identité et séjour",
     merged: "Ce dossier est un doublon fusionné. Le dossier à jour est celui de",
     back: "Patients",
     born: "Né(e) le {date}",
@@ -246,7 +246,6 @@ const fr = {
 
   history: {
     title: "Historique",
-    intro: "Chaque version : qui l'a faite, quand, et depuis quel service.",
     empty: "Aucune version.",
     version: "Version {n}",
     from: "depuis {dept}",
@@ -280,8 +279,9 @@ const fr = {
   },
 
   net: {
+    diagnostics: "Diagnostic",
+    noPeers: "Aucun service relié.",
     title: "Réseau",
-    intro: "Ce que ce poste reçoit des autres services, et comment l'hôpital tient avec les autres hôpitaux.",
     inside: "Dans l'hôpital",
     insideHelp: "Chaque service garde sa propre copie et la partage directement avec les autres. Aucun serveur central.",
     thisPc: "Ce poste",
@@ -308,7 +308,6 @@ const fr = {
 
   poste: {
     title: "Ce poste",
-    intro: "L'état de ce PC et ce qu'il reçoit des autres services.",
     events: "Événements",
     eventsHelp: "Tout ce que ce poste a saisi ou reçu.",
     fingerprint: "Empreinte des données",
@@ -339,6 +338,9 @@ const fr = {
   },
 
   audit: {
+    details: "Détails techniques",
+    hash: "Empreinte",
+    prevHash: "Empreinte précédente",
     title: "Journal",
     intro: "Chaque lecture et chaque action faites sur ce poste. Les lignes sont enchaînées : modifier une ligne passée casse la chaîne.",
     intact: "Chaîne intacte : {n} entrées vérifiées.",

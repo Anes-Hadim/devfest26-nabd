@@ -389,20 +389,24 @@ export default function ActionPanel({ onClose, init = {} }: { onClose: () => voi
         {!catalog && <p className="px-2 py-4 text-sm text-ink-soft">{t.common.loading}</p>}
         {catalog && allowed.length === 0 && <p className="px-2 py-4 text-sm text-ink-soft">{t.ui.nothing}</p>}
         {groups.map(([g, specs]) => (
-          <div key={g} className="mb-1">
-            <p className="eyebrow px-2 pb-1 pt-3">{GROUPS[g][lang]}</p>
+          <details key={g} open={!!q || groups.length === 1 || allowed.length <= 7} className="group/category border-b border-line last:border-0">
+            <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-md px-2 text-sm font-semibold hover:bg-hover">
+              {GROUPS[g][lang]}
+              <span className="num ms-auto text-xs font-normal text-ink-soft">{specs.length}</span>
+              <IconChevron size={16} className="text-ink-soft group-open/category:rotate-90 rtl:-scale-x-100" />
+            </summary>
             <ul>
               {specs.map((s) => (
                 <li key={s.type}>
                   <button type="button" onClick={() => setSpec(s)}
-                    className="group flex w-full items-center justify-between gap-3 rounded-md px-2 py-2 text-start text-sm hover:bg-hover focus-visible:bg-hover">
+                    className="group flex w-full items-center justify-between gap-3 rounded-md py-2 pe-2 ps-5 text-start text-sm hover:bg-hover focus-visible:bg-hover">
                     <span className="font-medium">{s.label[lang]}</span>
                     <IconChevron size={16} className="text-ink-faint transition-transform group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5" />
                   </button>
                 </li>
               ))}
             </ul>
-          </div>
+          </details>
         ))}
       </div>
     );
@@ -435,7 +439,9 @@ export default function ActionPanel({ onClose, init = {} }: { onClose: () => voi
     body = (
       <form onSubmit={submit} className="flex min-h-full flex-col" noValidate>
         <div className="flex-1 space-y-4 px-5 py-4">
-          {spec.help && <p className="text-sm leading-relaxed text-ink-soft">{spec.help[lang]}</p>}
+          {spec.help && (spec.showWarning
+            ? <p className="rounded-md bg-amber-tint px-3 py-2 text-sm text-amber-ink">{spec.help[lang]}</p>
+            : <p className="text-sm leading-relaxed text-ink-soft">{spec.help[lang]}</p>)}
           {spec.needsPatient && (
             <div className="flex items-center justify-between gap-3 rounded-md bg-hover px-3 py-2.5">
               <div className="min-w-0">
