@@ -49,6 +49,11 @@ class IndexState:
         self.disputes: list[dict] = []
         self.reviews: dict[str, dict] = {}      # request_id -> review of a break-glass read
 
+    def __setstate__(self, state: dict) -> None:
+        """Raft snapshots from before emergency reviews have no reviews field."""
+        self.__dict__.update(state)
+        self.__dict__.setdefault("reviews", {})
+
     # ------------------------------------------------------------- helpers
     def voters(self) -> list[str]:
         return sorted(o for o, m in self.members.items() if m.get("voting") and m["status"] == "active")
@@ -115,7 +120,7 @@ class IndexState:
             return {"status": "accepted"}
         if org != rec["owner"]:
             return {"status": "rejected", "reason": f"only {rec['owner']} may correct this record"}
-        if str(v) in rec["versions"]:
+        if str(v) in rec["versions"] or any(c["version"] == v for c in rec["candidates"]):
             return {"status": "rejected", "reason": "version exists"}
         if b.get("parent_version") != rec["current"]:
             rec["candidates"].append(meta)        # keep both, a human/owner decides
@@ -130,13 +135,15 @@ class IndexState:
         if not rec or rec["owner"] != e["org"]:
             return {"status": "rejected", "reason": "only the owner resolves"}
         v = int(e["body"]["version"])
-        cand = next((c for c in rec["candidates"] if c["version"] == v), None)
-        if cand:
-            rec["versions"][str(v)] = cand
-            rec["candidates"] = [c for c in rec["candidates"] if c["version"] != v]
-        if str(v) not in rec["versions"]:
+        if str(v) not in rec["versions"] and not any(c["version"] == v for c in rec["candidates"]):
             return {"status": "rejected", "reason": "unknown version"}
+        # Retain the losing versions for history, even when the owner keeps
+        # the current one. A resolved record no longer needs a decision.
+        for candidate in rec["candidates"]:
+            rec["versions"][str(candidate["version"])] = candidate
+        rec["candidates"] = []
         rec["current"] = v
+        self.disputes = [d for d in self.disputes if d.get("record_id") != rec["record_id"]]
         return {"status": "accepted"}
 
     # -------------------------------------------------------------- access

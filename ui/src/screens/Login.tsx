@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { DEMO } from "@/demo";
 import { api, ApiError, Unreachable } from "@/api/client";
 import { DEMO_PASSWORD, DEMO_USERS, ROLE_DEPARTMENT, homeFor, wrongDepartment } from "@/api/roles";
-import { NODES, nodeIsFixed, nodeUrl, setNodeUrl } from "@/api/nodes";
+import { NODES, nodeIsFixed, nodeRef, nodeUrl, setNodeUrl } from "@/api/nodes";
 import { useNodeStatus } from "@/api/useNodeStatus";
 import { useAuth } from "@/auth/AuthContext";
 import DemoAccounts from "@/components/DemoAccounts";
@@ -149,7 +149,7 @@ export default function Login() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="flex items-center justify-between gap-4 px-6 py-4 sm:px-10">
+      <header className="flex items-center justify-between gap-3 px-4 py-4 sm:px-10">
         <p className="flex items-center gap-2 text-sm font-semibold">
           <span aria-hidden className="grid size-6 place-items-center rounded-md bg-sign text-white">
             <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 10.5h3.5l2-5 3 9 2-6 1.2 2H18" /></svg>
@@ -157,8 +157,8 @@ export default function Login() {
           <span lang="fr" dir="ltr">Nabd</span>
           <span lang="ar" dir="rtl" className="font-arabic font-normal text-ink-soft">نبض</span>
         </p>
-        <div className="flex items-center gap-4">
-          <p className="hidden text-sm text-ink-soft sm:block" suppressHydrationWarning>
+        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+          <p className="hidden text-sm text-ink-soft md:block" suppressHydrationWarning>
             {clock && (
               <>
                 <span className="inline-block first-letter:uppercase">{fmt.longDate(clock)}</span>
@@ -167,150 +167,146 @@ export default function Login() {
             )}
           </p>
           {SHOW_DEMO && !fixed && (
-            <label className="flex items-center gap-2 text-xs text-ink-soft">
-              <span className="hidden md:inline">{t.demo.pc}</span>
-              <select
-                value={node}
-                onChange={(e) => { setNodeUrl(e.target.value); setNode(e.target.value); setProblem(null); }}
-                className="h-8 rounded-md bg-white px-2 text-sm text-ink shadow-panel outline-none focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--color-sign)_18%,transparent)]"
-              >
-                {NODES.map((n) => (
-                  <option key={n.url} value={n.url}>{hospitalName(n.hospital, lang)} · {deptName(n.dept, lang)}</option>
-                ))}
-              </select>
-            </label>
+            <select
+              aria-label={t.demo.pc}
+              value={node}
+              onChange={(e) => { setNodeUrl(e.target.value); setNode(e.target.value); setProblem(null); }}
+              className="h-8 min-w-0 truncate rounded-md bg-white px-2 text-sm text-ink shadow-panel outline-none focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--color-sign)_18%,transparent)]"
+            >
+              {NODES.map((n) => (
+                <option key={n.url} value={n.url}>{hospitalName(n.hospital, lang)} · {deptName(n.dept, lang)}</option>
+              ))}
+            </select>
           )}
-          <LanguageSwitch />
+          <LanguageSwitch className="shrink-0" />
         </div>
       </header>
 
-      <main className="mx-auto grid w-full max-w-[64rem] flex-1 items-center gap-12 px-6 pb-12 pt-4 sm:px-10 lg:grid-cols-[minmax(0,1fr)_25rem] lg:gap-20">
-        <DepartmentSign status={status} state={state} />
-
-        <div className="w-full">
-          <div className="rounded-xl bg-white px-6 py-7 shadow-panel sm:px-8">
-            <h1 className="text-xl font-semibold tracking-[-0.01em]">{t.form.title}</h1>
-            <p className="mt-1 mb-6 text-sm text-ink-soft">{t.form.intro}</p>
-
-            <form onSubmit={submit} noValidate className="flex flex-col gap-5">
-              <div>
-                <label htmlFor="username" className="mb-1.5 block text-sm font-medium">
-                  {t.form.username}
-                </label>
-                <div dir="ltr" className="relative">
-                  <FieldIcon kind="user" />
-                  <input
-                    ref={userRef}
-                    id="username"
-                    name="username"
-                    autoComplete="username"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    aria-describedby="username-hint"
-                    aria-invalid={problem?.kind === "wrongPassword" || undefined}
-                    className="h-11 w-full rounded-md border border-rule bg-white pe-3 ps-10 text-base text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-faint hover:border-ink-soft focus:border-sign focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--color-sign)_18%,transparent)] aria-[invalid]:border-alert"
-                    placeholder="H-A-…"
-                  />
-                </div>
-                <p id="username-hint" className="mt-1 text-xs text-ink-soft">
-                  {t.form.usernameHint}
-                </p>
-              </div>
-
-              <div>
-                <label htmlFor="password" className="mb-1.5 block text-sm font-medium">
-                  {t.form.password}
-                </label>
-                <div dir="ltr" className="relative">
-                  <FieldIcon kind="lock" />
-                  <input
-                    ref={passRef}
-                    id="password"
-                    name="password"
-                    type={reveal ? "text" : "password"}
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    onKeyDown={(e) => setCaps(e.getModifierState("CapsLock"))}
-                    onKeyUp={(e) => setCaps(e.getModifierState("CapsLock"))}
-                    onBlur={() => setCaps(false)}
-                    aria-describedby={caps ? "caps" : undefined}
-                    aria-invalid={problem?.kind === "wrongPassword" || undefined}
-                    className="h-11 w-full rounded-md border border-rule bg-white pe-12 ps-10 text-base text-ink outline-none transition-[border-color,box-shadow] hover:border-ink-soft focus:border-sign focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--color-sign)_18%,transparent)] aria-[invalid]:border-alert"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setReveal((r) => !r)}
-                    aria-label={reveal ? t.form.hide : t.form.show}
-                    aria-pressed={reveal}
-                    aria-controls="password"
-                    className="absolute inset-y-1 end-1 flex w-9 items-center justify-center rounded text-ink-soft hover:bg-hover hover:text-ink"
-                  >
-                    <EyeIcon open={!reveal} />
-                  </button>
-                </div>
-                {caps && (
-                  <p id="caps" role="status" className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-amber-ink">
-                    <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m12 4 7 8h-4v6H9v-6H5z" /></svg>
-                    {t.login.capsLock}
-                  </p>
-                )}
-              </div>
-
-              {showProblem && (
-                <div
-                  role={isWarning ? "status" : "alert"}
-                  className={`num rounded-md px-3 py-2.5 text-sm leading-snug ${isWarning ? "bg-amber-tint text-amber-ink" : "bg-alert-tint text-alert"}`}
-                >
-                  {message(showProblem)}
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={busy || locked || rebuilding}
-                className="flex h-11 items-center justify-center gap-2.5 rounded-md bg-sign px-4 text-base font-medium text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] transition-[background-color,transform] duration-150 hover:bg-sign-deep active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-rule"
-              >
-                {busy && <span aria-hidden className="spin size-4 rounded-full border-2 border-white/40 border-t-white" />}
-                {busy ? t.form.submitting : rebuilding ? t.form.blockedRebuild : t.form.submit}
-              </button>
-            </form>
-
-            <div className="mt-6 border-t border-line pt-4 text-xs leading-relaxed text-ink-soft">
-              <p>{t.login.forgot}</p>
-              <p className="mt-1">{t.login.session}</p>
-            </div>
-          </div>
-
-          {SHOW_DEMO && (
-            <DemoAccounts
-              here={status?.department}
-              onPick={(id) => {
-                // a demo account from another department: go to that department's PC
-                const role = DEMO_USERS.find((u) => u.id === id)?.role ?? "";
-                const target = NODES.find((n) => id.startsWith(`${n.hospital}-`) && n.dept === ROLE_DEPARTMENT[role]);
-                if (target && target.url !== node) {
-                  if (fixed && !process.env.NEXT_PUBLIC_API_URL) {
-                    // this page is served by one department's PC: open the right PC instead
-                    window.location.href = `${target.url}/login/?u=${encodeURIComponent(id)}`;
-                    return;
-                  }
-                  if (!fixed) {
-                    setNodeUrl(target.url);
-                    setNode(target.url);
-                  }
-                }
-                setUsername(id);
-                setPassword(DEMO_PASSWORD);
-                setProblem(null);
-                passRef.current?.focus();
-              }}
-            />
-          )}
+      <main className="mx-auto grid w-full max-w-[30rem] flex-1 content-center items-center gap-5 px-5 pt-2 pb-8 sm:px-10 lg:max-w-[62rem] lg:grid-cols-[minmax(0,1fr)_25rem] lg:gap-x-16 lg:pb-16">
+        <div className={SHOW_DEMO ? "lg:self-end" : "lg:row-span-2"}>
+          <DepartmentSign status={status} />
         </div>
+
+        <div className="rounded-xl bg-white px-6 py-7 shadow-panel sm:px-8 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <h1 className="mb-5 text-xl font-semibold tracking-[-0.01em]">{t.form.title}</h1>
+          <form onSubmit={submit} noValidate className="flex flex-col gap-5">
+            <div>
+              <label htmlFor="username" className="mb-1.5 block text-sm font-medium">
+                {t.form.username}
+              </label>
+              <div dir="ltr" className="relative">
+                <FieldIcon kind="user" />
+                <input
+                  ref={userRef}
+                  id="username"
+                  name="username"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                    aria-invalid={problem?.kind === "wrongPassword" || undefined}
+                  className="h-11 w-full rounded-md border border-rule bg-white pe-3 ps-10 text-base text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-faint hover:border-ink-soft focus:border-sign focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--color-sign)_18%,transparent)] aria-[invalid]:border-alert"
+                  placeholder="H-A-…"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="password" className="mb-1.5 block text-sm font-medium">
+                {t.form.password}
+              </label>
+              <div dir="ltr" className="relative">
+                <FieldIcon kind="lock" />
+                <input
+                  ref={passRef}
+                  id="password"
+                  name="password"
+                  type={reveal ? "text" : "password"}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  onKeyDown={(e) => setCaps(e.getModifierState("CapsLock"))}
+                  onKeyUp={(e) => setCaps(e.getModifierState("CapsLock"))}
+                  onBlur={() => setCaps(false)}
+                  aria-describedby={caps ? "caps" : undefined}
+                  aria-invalid={problem?.kind === "wrongPassword" || undefined}
+                  className="h-11 w-full rounded-md border border-rule bg-white pe-12 ps-10 text-base text-ink outline-none transition-[border-color,box-shadow] hover:border-ink-soft focus:border-sign focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--color-sign)_18%,transparent)] aria-[invalid]:border-alert"
+                />
+                <button
+                  type="button"
+                  onClick={() => setReveal((r) => !r)}
+                  aria-label={reveal ? t.form.hide : t.form.show}
+                  aria-pressed={reveal}
+                  aria-controls="password"
+                  className="absolute inset-y-1 end-1 flex w-9 items-center justify-center rounded text-ink-soft hover:bg-hover hover:text-ink"
+                >
+                  <EyeIcon open={!reveal} />
+                </button>
+              </div>
+              {caps && (
+                <p id="caps" role="status" className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-amber-ink">
+                  <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m12 4 7 8h-4v6H9v-6H5z" /></svg>
+                  {t.login.capsLock}
+                </p>
+              )}
+            </div>
+
+            {showProblem && (
+              <div
+                role={isWarning ? "status" : "alert"}
+                className={`num rounded-md px-3 py-2.5 text-sm leading-snug ${isWarning ? "bg-amber-tint text-amber-ink" : "bg-alert-tint text-alert"}`}
+              >
+                {message(showProblem)}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={busy || locked || rebuilding}
+              className="flex h-11 items-center justify-center gap-2.5 rounded-md bg-sign px-4 text-base font-medium text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] transition-[background-color,transform] duration-150 hover:bg-sign-deep active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-rule"
+            >
+              {busy && <span aria-hidden className="spin size-4 rounded-full border-2 border-white/40 border-t-white" />}
+              {busy ? t.form.submitting : rebuilding ? t.form.blockedRebuild : t.form.submit}
+            </button>
+          </form>
+
+          <div className="mt-6 border-t border-line pt-4 text-xs leading-relaxed text-ink-soft">
+            <p>{t.login.forgot}</p>
+          </div>
+        </div>
+
+        {SHOW_DEMO && (
+          <DemoAccounts
+            here={status?.department}
+            onPick={(id) => {
+              const profile = DEMO_USERS.find((account) => account.id === id);
+              if (!profile) return;
+              const department = ROLE_DEPARTMENT[profile.role];
+              const profileHospital = NODES.find((n) => id.startsWith(`${n.hospital}-`))?.hospital;
+              const current = nodeRef();
+              const target = department === "governance" && current?.hospital === profileHospital
+                ? current
+                : NODES.find((n) => n.hospital === profileHospital && n.dept === (department === "governance" ? "admission" : department));
+              if (target && target.url !== nodeUrl()) {
+                if (fixed && !process.env.NEXT_PUBLIC_API_URL) {
+                  // this page is served by one department's PC: open the right PC instead
+                  window.location.href = `${target.url}/login/?u=${encodeURIComponent(id)}`;
+                  return;
+                }
+                if (!fixed) {
+                  setNodeUrl(target.url);
+                  setNode(target.url);
+                }
+              }
+              setUsername(id);
+              setPassword(DEMO_PASSWORD);
+              setProblem(null);
+              passRef.current?.focus();
+            }}
+          />
+        )}
       </main>
     </div>
   );

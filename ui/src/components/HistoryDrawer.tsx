@@ -64,7 +64,6 @@ export default function HistoryDrawer({ type, id, title, onClose }: { type: stri
           <div className="min-w-0">
             <p className="eyebrow">{typeLabel(type, lang)}</p>
             <h2 id="history-title" className="truncate text-lg font-semibold">{title}</h2>
-            <p className="mt-0.5 text-sm text-ink-soft">{t.history.intro}</p>
           </div>
           <button ref={closeRef} type="button" onClick={onClose} className="h-8 shrink-0 rounded-md px-2.5 text-sm font-medium text-ink-soft hover:bg-hover hover:text-ink">
             {t.common.close}

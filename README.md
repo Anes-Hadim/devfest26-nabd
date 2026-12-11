@@ -38,6 +38,21 @@ python scripts/nabd.py demo                      # each department PC now serves
 
 For UI development, `cd ui && npm run dev` serves it on http://localhost:3000 with a PC switcher on the login page.
 
+To populate the UI with synthetic records and keep existing data, run these commands from the repository root with the virtual environment active.
+
+```bash
+python scripts/nabd.py start
+python scripts/seed.py
+```
+
+The seed uses the local demo accounts and adds 35 patients across three hospitals, along with visits, orders, beds, stock and referrals. Running it again skips previously submitted commands, including records you have since edited. The separate `nabd.py demo` command resets the databases and runs outage scenarios.
+
+For the full UI walkthrough, run `python scripts/seed.py --scenarios` against the local demo network. This includes the base seed. On its first run it briefly isolates the H-A gateway while H-A and H-C register the same synthetic patient, then reconnects it and measures recovery. It leaves an identity dispute and a record version dispute open. A rerun skips decisions you have already made.
+
+* Sign in as `H-A-admission_officer` for the conflicts, a local duplicate, overdue paperwork, a received transfer, activity counts and a pending non-voting pharmacy application.
+* Sign in as `H-A-er_physician` and search for Manel Belkacem to see a patient file with a bed, orders, results, observations, notes and medication history.
+* Sign in as `H-A-privacy_officer` to see one pending and one reviewed emergency access. Both use synthetic referrals.
+
 API docs for any running node are at `http://127.0.0.1:<port>/docs`. Ports: H-A departments are 8101–8107 (admission, ward, lab, pharmacy, surgery, radiology, maternity), H-B 8111–8114 (admission, ward, lab, surgery), H-C 8121–8122, and gateways 8201–8203 (Raft on 9201–9203).
 
 ### Or with Docker: the whole network, one machine per department

@@ -53,6 +53,8 @@ export interface Spec {
   label: L;
   /** one line under the title: what happens when you press "Enregistrer" */
   help?: L;
+  /** Keep essential warnings visible on the form as well as in the guide. */
+  showWarning?: boolean;
   group: Group;
   needsPatient: boolean;
   needsEncounter?: boolean;
@@ -231,6 +233,7 @@ export const SPECS: Spec[] = [
   },
   {
     type: "birth.declared",
+    showWarning: true,
     label: { fr: "Déclarer la naissance", ar: "التصريح بالولادة" },
     help: { fr: "Délai légal : 5 jours après l'accouchement (20 dans les wilayas du Sud), jour de l'accouchement non compté.", ar: "الأجل القانوني: 5 أيام بعد الولادة (20 في ولايات الجنوب)، دون احتساب يوم الولادة." },
     group: "admin",
@@ -243,6 +246,7 @@ export const SPECS: Spec[] = [
   },
   {
     type: "death.declared",
+    showWarning: true,
     label: { fr: "Déclarer le décès", ar: "التصريح بالوفاة" },
     help: { fr: "Délai légal : 24 heures.", ar: "الأجل القانوني: 24 ساعة." },
     group: "admin",
@@ -551,6 +555,7 @@ export const SPECS: Spec[] = [
   // ------------------------------------------------------------- surgery
   {
     type: "consent.recorded",
+    showWarning: true,
     label: { fr: "Recueillir le consentement", ar: "تسجيل الموافقة" },
     help: {
       fr: "Loi 18-11, art. 343 : aucun acte sans consentement libre et éclairé. En urgence vitale sans consentement possible (art. 344), le motif écrit est obligatoire.",
@@ -575,6 +580,7 @@ export const SPECS: Spec[] = [
   },
   {
     type: "consent.refused",
+    showWarning: true,
     label: { fr: "Enregistrer un refus de soins", ar: "تسجيل رفض العلاج" },
     help: { fr: "Le refus écrit bloque la programmation au bloc (loi 18-11, art. 344).", ar: "الرفض الكتابي يمنع البرمجة في غرفة العمليات (القانون 18-11، المادة 344)." },
     group: "surgery",
@@ -743,6 +749,7 @@ export const SPECS: Spec[] = [
   },
   {
     type: "encounter.discharged",
+    showWarning: true,
     label: { fr: "Faire sortir le patient", ar: "إخراج المريض" },
     help: { fr: "Le séjour est clôturé ; si le lit est tenu par ce service, il est libéré en même temps.", ar: "تغلق الإقامة؛ وإذا كان السرير تابعا لهذه المصلحة فسيحرر في نفس الوقت." },
     group: "stay",
@@ -818,6 +825,7 @@ export const SPECS: Spec[] = [
   },
   {
     type: "escrow.granted",
+    showWarning: true,
     label: { fr: "Confier des lits ou du stock à un service", ar: "تسليم أسرة أو مخزون لمصلحة" },
     help: {
       fr: "Le service qui reçoit peut les utiliser seul, même coupé du réseau. Vous ne pouvez plus les donner tant qu'il ne les a pas rendus.",

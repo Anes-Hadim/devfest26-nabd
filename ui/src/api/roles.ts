@@ -1,3 +1,4 @@
+import { DEMO } from "@/demo";
 import type { Department } from "./types";
 
 /**
@@ -56,3 +57,19 @@ export const DEMO_USERS: { id: string; name: string; role: string }[] = [
 /** First screen after sign-in: governance roles have no worklist of their own. */
 export const homeFor = (role: string | undefined) =>
   role === "privacy_officer" ? "/review/" : role === "hospital_manager" ? "/report/" : "/home/";
+
+/** The hospital manager profile includes the network operations screens. */
+export const canUseTechnicalTools = (role: string | undefined) => role === "hospital_manager";
+
+export type Tool = "audit" | "members" | "mission" | "demo";
+/** Who opens each operations screen. The audit log shows who read which record, so it stays with
+ *  the people who answer for that; enrollment votes concern admission and privacy too. */
+const TOOL_ROLES: Record<Tool, string[]> = {
+  audit: ["hospital_manager", "privacy_officer"],
+  members: ["hospital_manager", "admission_officer", "privacy_officer"],
+  mission: ["hospital_manager"],
+  demo: ["hospital_manager"],
+};
+/** In a demo build, anyone may drive the failure scenarios, so a presenter can stay on a clinician's account. */
+export const canOpenTool = (tool: Tool, role: string | undefined) =>
+  !!role && (TOOL_ROLES[tool].includes(role) || (DEMO && (tool === "mission" || tool === "demo")));

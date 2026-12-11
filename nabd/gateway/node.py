@@ -167,11 +167,17 @@ class Gateway:
 
     # ----------------------------------------------------------- publish
     def publish(self, document: dict, gpid: str, policy: dict, author: dict, summary: str = "",
-                record_id: str | None = None, task: dict | None = None) -> dict:
+                record_id: str | None = None, task: dict | None = None, parent_version: int | None = None) -> dict:
         """Prepare everything once (so retries resend identical bytes), then try now."""
         record_id = record_id or new_id(f"{self.org}-rec")
         rec = self.state.records.get(record_id)
-        version = (rec["current"] + 1) if rec else 1
+        # Shares are stored by (record_id, version) and cannot be overwritten.
+        # An offline branch may already occupy the number after the current one.
+        version = 1
+        if rec:
+            version = max([int(v) for v in rec["versions"]] + [c["version"] for c in rec["candidates"]]) + 1
+            if parent_version is None:
+                parent_version = rec["current"]
         plaintext = canonical(document)
         aad = f"{record_id}|{version}".encode()
         key, blob = crypto.encrypt_document(plaintext, aad)
@@ -180,7 +186,7 @@ class Gateway:
         shares = crypto.split_secret(key, len(holders), t)
         sealed = {h: crypto.seal(self.member(h)["box_pub"], json.dumps({"x": x, "y": str(y)}).encode())
                   for h, (x, y) in zip(holders, shares)}
-        job = {"record_id": record_id, "version": version, "parent_version": rec["current"] if rec else None,
+        job = {"record_id": record_id, "version": version, "parent_version": parent_version,
                "gpid": gpid, "policy": policy, "author": author, "summary": summary,
                "resource_type": document.get("resourceType"), "content_hash": sha256_hex(plaintext),
                "blob_id": sha256_hex(blob), "blob": base64.b64encode(blob).decode(), "sealed": sealed,

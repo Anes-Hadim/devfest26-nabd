@@ -17,6 +17,7 @@ import {
 } from "@/components/icons";
 import { Lamp } from "@/components/ui";
 import { fill, useI18n } from "@/i18n";
+import { canOpenTool, type Tool } from "@/api/roles";
 import { deptName, hospitalName } from "@/i18n/places";
 
 const CLINICAL = ["er_physician", "ward_physician", "surgeon", "obstetrician", "er_nurse", "ward_nurse", "midwife", "pharmacist"];
@@ -24,7 +25,7 @@ const WORKERS = [...CLINICAL, "admission_officer", "lab_technician", "lab_biolog
 const BEDSIDE = ["er_nurse", "ward_nurse", "midwife", "er_physician", "ward_physician", "obstetrician"];
 type NavKey = "worklist" | "patients" | "bedside" | "beds" | "shared" | "lookup" | "conflicts" | "review" | "report" | "poste" | "mission" | "members" | "audit" | "guide" | "demo";
 type GroupKey = "groupService" | "groupNetwork" | "groupManage" | "groupPc";
-interface NavItem { href: string; key: NavKey; icon: typeof IconTodo; roles?: string[]; reads?: string; demo?: boolean; everyoneInDemo?: boolean }
+interface NavItem { href: string; key: NavKey; icon: typeof IconTodo; roles?: string[]; reads?: string; demo?: boolean; tool?: Tool }
 
 /*
  * The rail is grouped by where the work happens: in this department, with the
@@ -54,21 +55,21 @@ const GROUPS: { key: GroupKey; items: NavItem[] }[] = [
     key: "groupManage",
     items: [
       { href: "/report/", key: "report", icon: IconReport, roles: ["hospital_manager", "admission_officer"] },
-      { href: "/mission/", key: "mission", icon: IconRadar, roles: ["hospital_manager"], everyoneInDemo: true },
-      { href: "/members/", key: "members", icon: IconBuildings, roles: ["hospital_manager", "admission_officer", "privacy_officer"] },
+      { href: "/mission/", key: "mission", icon: IconRadar, tool: "mission" },
+      { href: "/members/", key: "members", icon: IconBuildings, tool: "members" },
     ],
   },
   {
     key: "groupPc",
     items: [
       { href: "/poste/", key: "poste", icon: IconNetwork },
-      { href: "/audit/", key: "audit", icon: IconLog },
+      { href: "/audit/", key: "audit", icon: IconLog, tool: "audit" },
     ],
   },
 ];
 const EXTRA: NavItem[] = [
   { href: "/guide/", key: "guide", icon: IconHelp },
-  { href: "/demo/", key: "demo", icon: IconPlay, demo: true },
+  { href: "/demo/", key: "demo", icon: IconPlay, demo: true, tool: "demo" },
 ];
 
 /**
@@ -85,11 +86,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const { status, state } = useNodeStatus(4000);
   const [acting, setActing] = useState<ActInit | null>(null);
   const allowed = useAllowedSpecs();
+  const [menuOpen, setMenuOpen] = useState(false);
   const catalog = useCatalog();
   const scopes = readable(catalog, user?.role);
   // a page whose data this role may not read is not offered (the node would refuse it, and audit the refusal)
-  const may = (n: NavItem) => !!user && (!n.roles || n.roles.includes(user.role) || (!!n.everyoneInDemo && DEMO)) && (!n.demo || DEMO)
-    && (!n.reads || scopes.has(n.reads));
+  const may = (n: NavItem) => !!user && (!n.roles || n.roles.includes(user.role)) && (!n.reads || scopes.has(n.reads))
+    && (!n.tool || canOpenTool(n.tool, user.role)) && (!n.demo || DEMO);
   const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter(may) })).filter((g) => g.items.length > 0);
   const extra = EXTRA.filter(may);
   const sees = (k: NavKey) => groups.some((g) => g.items.some((n) => n.key === k));
@@ -203,34 +205,32 @@ export default function AppShell({ children }: { children: ReactNode }) {
           )}
         </div>
 
-        {allowed.length > 0 && (
-          <div className="shrink-0 px-4 pt-3 lg:px-3">
+        <div className={`flex shrink-0 items-center gap-2 px-4 pt-3 lg:px-3 ${allowed.length ? "" : "lg:hidden"}`}>
+          <button type="button" aria-expanded={menuOpen} aria-controls="main-nav" onClick={() => setMenuOpen(!menuOpen)}
+            className="inline-flex h-11 items-center gap-2 rounded-md bg-white px-3 text-sm font-medium shadow-panel lg:hidden">
+            <svg aria-hidden width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+              <path d={menuOpen ? "M4 4l12 12M4 16L16 4" : "M2 4h16M2 10h16M2 16h16"} />
+            </svg>
+            {lang === "fr" ? "Menu" : "القائمة"}
+          </button>
+          {allowed.length > 0 && (
             <button
               type="button"
               onClick={() => setActing({})}
-              className="group flex h-10 w-full items-center gap-2 rounded-md bg-sign px-3 text-sm font-medium text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] transition-[background-color,transform] duration-150 hover:bg-sign-deep active:scale-[0.98] lg:h-9"
+              className="group flex h-11 min-w-0 flex-1 items-center gap-2 rounded-md bg-sign px-3 text-sm font-medium text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] transition-[background-color,transform] duration-150 hover:bg-sign-deep active:scale-[0.98] lg:h-9"
             >
               <IconPlus size={18} />
               <span className="flex-1 text-start">{t.ui.newAction}</span>
               <kbd className="hidden rounded border border-white/25 px-1.5 font-sans text-xs text-white/80 lg:inline">N</kbd>
             </button>
-          </div>
-        )}
+          )}
+        </div>
 
-        {/* no visible scrollbar: the list is sized to fit; it only scrolls on a very short screen */}
-        <nav aria-label={t.nav.main} className="min-h-0 overflow-x-auto px-4 py-3 [scrollbar-width:none] lg:flex-1 lg:overflow-y-auto lg:px-3 lg:py-2.5 [&::-webkit-scrollbar]:hidden">
-          {/* tablet: one scrolling row; desktop: groups with a heading each */}
-          <ul className="flex gap-1 lg:hidden">
-            {[...groups.flatMap((g) => g.items), ...extra].map((n) => (
-              <li key={n.key} className="shrink-0">
-                <NavLink n={n} on={active(n.href)} label={t.nav[n.key]} count={counts[n.key]} />
-              </li>
-            ))}
-          </ul>
-          <div className="hidden space-y-2.5 lg:block [@media(max-height:680px)]:space-y-1.5">
+        <nav id="main-nav" aria-label={t.nav.main} className={`${menuOpen ? "block" : "hidden"} min-h-0 overflow-y-auto px-4 py-3 lg:block lg:flex-1 lg:px-3 lg:py-2.5`}>
+          <div className="grid gap-3 sm:grid-cols-2 lg:block lg:space-y-2.5 [@media(max-height:710px)]:lg:space-y-1.5">
             {groups.map((g) => (
               <div key={g.key} role="group" aria-labelledby={`nav-${g.key}`}>
-                <p id={`nav-${g.key}`} className="mb-0.5 px-2.5 text-xs font-medium leading-5 text-ink-faint [@media(max-height:680px)]:sr-only">{t.nav[g.key]}</p>
+                <p id={`nav-${g.key}`} className="mb-0.5 px-2.5 text-xs font-medium leading-5 text-ink-faint [@media(max-height:710px)]:lg:sr-only">{t.nav[g.key]}</p>
                 <ul>
                   {g.items.map((n) => (
                     <li key={n.key}>
@@ -240,10 +240,29 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 </ul>
               </div>
             ))}
+            <ul className="mt-1 flex gap-2 border-t border-line pt-2 sm:col-span-2 lg:hidden">
+              {extra.map((n) => (
+                <li key={n.key}>
+                  <NavLink n={n} on={active(n.href)} label={t.nav[n.key]} />
+                </li>
+              ))}
+            </ul>
           </div>
         </nav>
 
         <div className="hidden shrink-0 border-t border-line lg:block">
+          <div className="flex items-center gap-1 px-3 pt-1">
+            {extra.map((n) => {
+              const Icon = n.icon;
+              const on = active(n.href);
+              return (
+                <Link key={n.key} href={n.href} aria-label={t.nav[n.key]} title={t.nav[n.key]} aria-current={on ? "page" : undefined}
+                  className={`flex h-9 flex-1 items-center justify-center gap-2 rounded-md text-sm font-medium ${on ? "bg-white text-sign shadow-panel" : "text-ink-soft hover:bg-hover hover:text-ink"}`}>
+                  <Icon size={16} /> {n.key === "demo" ? (lang === "fr" ? "Démo" : "العرض") : t.nav[n.key]}
+                </Link>
+              );
+            })}
+          </div>
           {/* live link state of this PC, on one line; the full sentence is the tooltip and the PC page */}
           <Link href="/poste/" title={headline} aria-live="polite"
             className="flex h-9 items-center gap-2 px-5 text-xs font-medium hover:bg-hover">
@@ -268,22 +287,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
               <p className="truncate text-sm font-semibold leading-tight">{person}</p>
               <p className="truncate text-xs leading-tight text-ink-soft">{t.roles[user.role] ?? user.role}</p>
             </div>
-            {extra.map((n) => {
-              const Icon = n.icon;
-              const on = active(n.href);
-              return (
-                <Link key={n.key} href={n.href} aria-label={t.nav[n.key]} title={t.nav[n.key]} aria-current={on ? "page" : undefined}
-                  className={`grid size-7 shrink-0 place-items-center rounded-md ${on ? "bg-white text-sign shadow-panel" : "text-ink-soft hover:bg-hover hover:text-ink"}`}>
-                  <Icon size={17} />
-                </Link>
-              );
-            })}
             <button type="button" onClick={toggle} lang={lang === "fr" ? "ar" : "fr"} aria-label={t.switchLabel} title={t.switchLabel}
-              className="grid size-7 shrink-0 place-items-center rounded-md text-ink-soft hover:bg-hover hover:text-ink">
+              className="grid size-8 shrink-0 place-items-center rounded-md text-ink-soft hover:bg-hover hover:text-ink">
               <IconGlobe size={17} />
             </button>
             <button type="button" onClick={logout} aria-label={t.home.logout} title={t.home.logout}
-              className="grid size-7 shrink-0 place-items-center rounded-md text-ink-soft hover:bg-hover hover:text-ink">
+              className="grid size-8 shrink-0 place-items-center rounded-md text-ink-soft hover:bg-hover hover:text-ink">
               <IconLogout size={17} className="rtl:-scale-x-100" />
             </button>
           </div>
@@ -327,7 +336,7 @@ function NavLink({ n, on, label, count }: { n: NavItem; on: boolean; label: stri
     <Link
       href={n.href}
       aria-current={on ? "page" : undefined}
-      className={`relative flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors lg:h-[1.875rem] [@media(max-height:680px)]:lg:h-7 ${
+      className={`relative flex h-11 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors lg:h-[1.875rem] [@media(max-height:680px)]:lg:h-7 ${
         on ? "bg-white font-semibold text-sign shadow-panel" : "text-ink-soft hover:bg-hover hover:text-ink"
       }`}
     >
