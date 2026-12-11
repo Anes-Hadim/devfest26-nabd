@@ -91,13 +91,16 @@ interface QItem {
   state: "pending" | "sent" | "failed";
   error?: string;
 }
-const QKEY = "nabd.bedside.queue";
+// One queue per person: an entry is sent only under the session of the person who wrote it,
+// never under the next user's on a shared PC.
+const qkey = (user: string) => `nabd.bedside.queue.${user}`;
 const KEEP_MS = 12 * 3600 * 1000;
 const newId = () => `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
-function loadQueue(): QItem[] {
+function loadQueue(user: string): QItem[] {
+  if (!user) return [];
   try {
-    const q = JSON.parse(localStorage.getItem(QKEY) ?? "[]") as QItem[];
+    const q = JSON.parse(localStorage.getItem(qkey(user)) ?? "[]") as QItem[];
     return q.filter((x) => x.state !== "sent" || Date.now() - x.at < KEEP_MS);
   } catch {
     return [];
@@ -105,24 +108,24 @@ function loadQueue(): QItem[] {
 }
 
 /** Entries are saved here first, then sent in order. A refusal stays visible with its reason. */
-function useQueue(token: string | null) {
+function useQueue(token: string | null, user: string) {
   const { lang } = useI18n();
   const [queue, setQueue] = useState<QItem[]>([]);
   const [reachable, setReachable] = useState(true);
   const busy = useRef(false);
 
-  useEffect(() => setQueue(loadQueue()), []);
+  useEffect(() => setQueue(loadQueue(user)), [user]);
   const save = useCallback((f: (q: QItem[]) => QItem[]) => {
     setQueue((q) => {
       const next = f(q);
-      localStorage.setItem(QKEY, JSON.stringify(next));
+      if (user) localStorage.setItem(qkey(user), JSON.stringify(next));
       return next;
     });
-  }, []);
+  }, [user]);
 
   const flush = useCallback(async () => {
-    if (!token || busy.current) return;
-    const pending = loadQueue().filter((x) => x.state === "pending");
+    if (!token || !user || busy.current) return;
+    const pending = loadQueue(user).filter((x) => x.state === "pending");
     if (!pending.length) return;
     busy.current = true;
     try {
@@ -143,7 +146,7 @@ function useQueue(token: string | null) {
     } finally {
       busy.current = false;
     }
-  }, [token, save, lang]);
+  }, [token, user, save, lang]);
 
   useEffect(() => {
     flush();
@@ -199,17 +202,17 @@ export default function Bedside() {
   const tr = (k: Key, v: Record<string, string | number> = {}) => fillL(S[k][lang], v);
   const fmt = useFormat();
   const age = useAge();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const { status, state } = useNodeStatus(4000);
   const allowed = useAllowedSpecs();
   const may = (type: string) => allowed.some((s) => s.type === type);
-  const { queue, add, dismiss, reachable } = useQueue(token);
+  const { queue, add, dismiss, reachable } = useQueue(token, user?.user_id ?? "");
 
   const work = usePoll((tok) => api.worklist(tok), [], 10000);
   const pats = usePatients(20000);
   const esc = usePoll((tok) => api.escrow(tok).catch(() => null), [], 15000);
   const dept = status?.department ?? "";
-  const scope = `${status?.hospital ?? ""}.${dept}`;
+  const scope = `${status?.hospital ?? ""}.${dept}.${user?.user_id ?? ""}`; // a copy per person: no one sees what only another role may read
 
   const freshWard = useMemo<WardPatient[] | null>(() => {
     if (!work.data || !pats.data) return null;

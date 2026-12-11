@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ApiError, shared, Unreachable, type Dispute, type Identity, type InboxItem } from "@/api/client";
+import { PUBLISHERS } from "@/api/roles";
 import { hlcMs } from "@/api/fhir";
 import { useInbox } from "@/api/useInbox";
 import { usePoll } from "@/api/usePoll";
@@ -54,6 +55,7 @@ const S = {
   resolved: { fr: "Version {v} retenue.", ar: "تم اعتماد النسخة {v}." },
   owner: { fr: "Propriétaire : {h}", ar: "المالك: {h}" },
   notOwner: { fr: "Seul {h} peut trancher ce dossier.", ar: "وحده {h} يمكنه حسم هذا الملف." },
+  notClinician: { fr: "Un médecin de l'établissement choisit la version à garder.", ar: "يختار طبيب المؤسسة النسخة التي تُعتمد." },
   noQuorum: {
     fr: "La majorité des hôpitaux est injoignable : la décision sera enregistrée au retour du réseau.",
     ar: "أغلبية المستشفيات غير متاحة: سيسجل القرار عند عودة الشبكة.",
@@ -284,10 +286,12 @@ function IdentityConflict({ d, byRecord, onDone }: { d: Extract<Dispute, { type:
 function RecordConflict({ d, here, owner, onDone }: { d: Extract<Dispute, { type: "record" }>; here: string; owner?: string; onDone: () => void }) {
   const { lang } = useI18n();
   const tr = useTr();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const [busy, setBusy] = useState<number | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const mayDecide = !owner || owner === here;
+  const ownerHere = !owner || owner === here;
+  const clinician = PUBLISHERS.has(user?.role ?? "");
+  const mayDecide = ownerHere && clinician;
 
   const pick = async (v: number) => {
     if (!token) return;
@@ -324,7 +328,8 @@ function RecordConflict({ d, here, owner, onDone }: { d: Extract<Dispute, { type
         {side(d.current, "current")}
         {side(d.candidate, "candidate")}
       </div>
-      {!mayDecide && owner && <p className="border-t border-line px-5 py-2.5 text-sm text-ink-soft">{tr("notOwner", { h: hospitalName(owner, lang) })}</p>}
+      {ownerHere && !clinician && <p className="border-t border-line px-5 py-2.5 text-sm text-ink-soft">{tr("notClinician")}</p>}
+      {!ownerHere && <p className="border-t border-line px-5 py-2.5 text-sm text-ink-soft">{tr("notOwner", { h: hospitalName(owner, lang) })}</p>}
       {msg && (
         <p role={msg.ok ? "status" : "alert"} className={`px-5 py-2.5 text-sm ${msg.ok ? "bg-sign-tint text-sign" : "bg-alert-tint text-alert"}`}>
           {msg.text}

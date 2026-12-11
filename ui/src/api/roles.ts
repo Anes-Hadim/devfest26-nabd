@@ -27,6 +27,13 @@ export const ROLE_DEPARTMENT: Record<string, Department | "governance" | "*"> = 
   gateway: "*",
 };
 
+const DEFAULT_ROLE_DEPARTMENT = { ...ROLE_DEPARTMENT };
+/** Each hospital may place roles differently (organisation.roles): the node's catalog says where. */
+export function setRoleDepartments(map: Record<string, string> | undefined) {
+  for (const k of Object.keys(ROLE_DEPARTMENT)) delete ROLE_DEPARTMENT[k];
+  Object.assign(ROLE_DEPARTMENT, DEFAULT_ROLE_DEPARTMENT, map ?? {});
+}
+
 /** Department whose PC this role must use, or null if it may use this one. */
 export function wrongDepartment(role: string, here: Department): Department | null {
   const home = ROLE_DEPARTMENT[role];
@@ -73,3 +80,6 @@ const TOOL_ROLES: Record<Tool, string[]> = {
 /** In a demo build, anyone may drive the failure scenarios, so a presenter can stay on a clinician's account. */
 export const canOpenTool = (tool: Tool, role: string | undefined) =>
   !!role && (TOOL_ROLES[tool].includes(role) || (DEMO && (tool === "mission" || tool === "demo")));
+
+/** Clinicians who publish shared records, and so choose between two versions of one (gateway PUBLISHERS). */
+export const PUBLISHERS = new Set(["er_physician", "ward_physician", "surgeon", "obstetrician", "lab_biologist", "radiologist"]);

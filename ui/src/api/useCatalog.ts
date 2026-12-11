@@ -1,20 +1,31 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { setDepartmentLabels } from "@/i18n/places";
 import { api } from "./client";
+import { nodeUrl } from "./nodes";
+import { setRoleDepartments } from "./roles";
 import type { Catalog } from "./types";
 
-let cached: Promise<Catalog> | null = null;
+const cache = new Map<string, Promise<Catalog>>();
 
-/** GET /catalog once per page load: what each role may read and do. */
+/** GET /catalog once per PC: what each role may read and do, and how this hospital is organised
+ *  (its department names and where each role works), which the whole interface then follows. */
 export function useCatalog() {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   useEffect(() => {
-    cached ??= api.catalog().catch((e) => {
-      cached = null;
-      throw e;
-    });
-    cached.then(setCatalog).catch(() => {});
+    const node = nodeUrl();
+    let p = cache.get(node);
+    if (!p) {
+      p = api.catalog().then((c) => {
+        setDepartmentLabels(c.labels);
+        setRoleDepartments(c.role_departments);
+        return c;
+      });
+      p.catch(() => cache.delete(node));
+      cache.set(node, p);
+    }
+    p.then(setCatalog).catch(() => {});
   }, []);
   return catalog;
 }
