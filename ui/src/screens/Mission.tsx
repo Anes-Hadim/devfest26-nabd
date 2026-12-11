@@ -10,6 +10,7 @@ import { GATEWAYS, NODES, nodeRef, type NodeRef } from "@/api/nodes";
 import { usePoll } from "@/api/usePoll";
 import { linkState, peerReachable, type LinkState } from "@/api/useNodeStatus";
 import type { NodeStatus } from "@/api/types";
+import DetailRow from "@/components/DetailRow";
 import AppShell from "@/components/AppShell";
 import { IconPlay } from "@/components/icons";
 import { Lamp, PageHeader, Tag } from "@/components/ui";
@@ -22,7 +23,10 @@ type L = { fr: string; ar: string };
 const S = {
   title: { fr: "Supervision du réseau", ar: "مراقبة الشبكة" },
   eyebrow: { fr: "Tous les hôpitaux, en direct", ar: "كل المستشفيات، مباشرة" },
-  summary: { fr: "{up} services sur {all} répondent · {gw} passerelles sur {gwAll} · journal commun : {h} entrées", ar: "{up} مصلحة من {all} تستجيب · {gw} بوابة من {gwAll} · السجل المشترك: {h} مدخل" },
+  summary: {
+    fr: "{up} services sur {all} répondent · {gw} passerelles sur {gwAll} · journal commun : {h} entrées",
+    ar: "{up} مصلحة من {all} تستجيب · {gw} بوابة من {gwAll} · السجل المشترك: {h} مدخل",
+  },
   quorumOk: { fr: "majorité atteinte", ar: "الأغلبية متوفرة" },
   quorumKo: { fr: "pas de majorité : les décisions communes attendent", ar: "لا أغلبية: القرارات المشتركة تنتظر" },
   leaderIs: { fr: "meneur : {h}", ar: "القائد: {h}" },
@@ -82,8 +86,21 @@ function useNetwork() {
     const tick = async () => {
       if (document.visibilityState !== "visible") return;
       const [ns, gs] = await Promise.all([
-        Promise.all(NODES.map((n) => nodeStatusAt(n.url).then((s) => [n.url, s] as const).catch(() => [n.url, null] as const))),
-        Promise.all(Object.entries(GATEWAYS).map(([h, url]) => gateway.status(url).then((s) => [h, s] as const).catch(() => [h, null] as const))),
+        Promise.all(
+          NODES.map((n) =>
+            nodeStatusAt(n.url)
+              .then((s) => [n.url, s] as const)
+              .catch(() => [n.url, null] as const),
+          ),
+        ),
+        Promise.all(
+          Object.entries(GATEWAYS).map(([h, url]) =>
+            gateway
+              .status(url)
+              .then((s) => [h, s] as const)
+              .catch(() => [h, null] as const),
+          ),
+        ),
       ]);
       if (!alive) return;
       setNodes((prev) => {
@@ -159,19 +176,27 @@ export default function Mission() {
           </Tab>
         ))}
         <Tab id="log" label={tr("log")} count={log.data?.height} sheet>
-          {log.error && !log.data ? (
-            <p className="px-5 py-4 text-sm text-amber-ink">{tr("logDown")}</p>
-          ) : (
-            <LogList items={log.data?.items ?? []} tr={tr} />
-          )}
+          {log.error && !log.data ? <p className="px-5 py-4 text-sm text-amber-ink">{tr("logDown")}</p> : <LogList items={log.data?.items ?? []} tr={tr} />}
         </Tab>
       </Tabs>
     </AppShell>
   );
 }
 
-function HospitalColumn({ h, gw, nodes, live, me, tr }: {
-  h: string; gw: GatewayStatus | null | undefined; nodes: NodeRef[]; live: Record<string, Live>; me?: NodeRef; tr: (k: Key, v?: Record<string, string | number>) => string;
+function HospitalColumn({
+  h,
+  gw,
+  nodes,
+  live,
+  me,
+  tr,
+}: {
+  h: string;
+  gw: GatewayStatus | null | undefined;
+  nodes: NodeRef[];
+  live: Record<string, Live>;
+  me?: NodeRef;
+  tr: (k: Key, v?: Record<string, string | number>) => string;
 }) {
   const { lang } = useI18n();
   const gwState: LinkState = gw === undefined ? "checking" : gw === null ? "unreachable" : gw.isolated ? "offline" : "connected";
@@ -182,7 +207,9 @@ function HospitalColumn({ h, gw, nodes, live, me, tr }: {
       <header className={`border-b border-line px-4 py-3.5 ${gwState === "unreachable" ? "bg-alert-tint" : gwState === "offline" ? "bg-amber-tint" : ""}`}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 id={`h-${h}`} className="text-base font-semibold leading-tight">{hospitalName(h, lang)}</h2>
+            <h2 id={`h-${h}`} className="text-base font-semibold leading-tight">
+              {hospitalName(h, lang)}
+            </h2>
             <p className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-soft">
               <Lamp state={gwState} />
               {tr("gateway")}
@@ -201,8 +228,10 @@ function HospitalColumn({ h, gw, nodes, live, me, tr }: {
         </div>
         {gw && gw.outbox_pending > 0 && <p className="mt-2 text-xs font-semibold text-amber-ink">{tr("outbox", { n: gw.outbox_pending })}</p>}
       </header>
-      <ul className="grid gap-px bg-line sm:grid-cols-2 xl:grid-cols-3 [&>li]:bg-white">
-        {nodes.map((n) => <DeptRow key={n.url} n={n} live={live[n.url]} mine={me?.url === n.url} tr={tr} />)}
+      <ul className="divide-y divide-line">
+        {nodes.map((n) => (
+          <DeptRow key={n.url} n={n} live={live[n.url]} mine={me?.url === n.url} tr={tr} />
+        ))}
       </ul>
     </section>
   );
@@ -213,25 +242,34 @@ function DeptRow({ n, live, mine, tr }: { n: NodeRef; live?: Live; mine: boolean
   const s = live?.status ?? null;
   const state: LinkState = !live ? "checking" : linkState(live.failed ? null : s, live.failed);
   const peersOk = s ? s.peers.filter(peerReachable).length : 0;
-  const dim = state === "unreachable";
+
   return (
-    <li className={`px-4 py-3 ${mine ? "bg-sign-tint/50" : ""}`}>
-      <div className="flex items-center justify-between gap-3">
-        <p className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+    <DetailRow
+      title={deptName(n.dept, lang)}
+      label={
+        <span className="flex items-center gap-2">
           <Lamp state={state} />
-          <span className="truncate">{deptName(n.dept, lang)}</span>
-          {mine && <span className="shrink-0 text-xs font-normal text-sign">{tr("thisPc")}</span>}
-        </p>
-        {state === "unreachable" ? (
+          {deptName(n.dept, lang)}
+        </span>
+      }
+      subtitle={mine && tr("thisPc")}
+      summary={
+        state === "unreachable" ? (
           <Tag tone="alert">{tr("down")}</Tag>
         ) : state === "rebuilding" ? (
           <Tag tone="alert">{tr("rebuilding")}</Tag>
         ) : state === "offline" ? (
           <Tag tone="warn">{tr("isolated")}</Tag>
-        ) : null}
-      </div>
-      <div className={`mt-2 flex items-end justify-between gap-4 ${dim ? "opacity-40" : ""}`}>
-        <div className="min-w-0 text-xs text-ink-soft">
+        ) : !!s?.parked ? (
+          <Tag tone="warn">{tr("parked", { n: s.parked })}</Tag>
+        ) : !!s?.held ? (
+          <Tag tone="warn">{tr("held", { n: s.held })}</Tag>
+        ) : undefined
+      }
+    >
+      <div className="flex flex-wrap items-end justify-between gap-4 text-sm">
+        <div className="space-y-1">
+          {!s && <p className="text-ink-soft">{live?.failed ? tr("down") : "…"}</p>}
           {s && <p className="num">{tr("events", { n: s.events })}</p>}
           {s && s.peers.length > 0 && (
             <p className={peersOk < s.peers.length && !s.isolated ? "font-semibold text-amber-ink" : ""}>
@@ -241,26 +279,35 @@ function DeptRow({ n, live, mine, tr }: { n: NodeRef; live?: Live; mine: boolean
           {!!s?.parked && <p className="text-amber-ink">{tr("parked", { n: s.parked })}</p>}
           {!!s?.held && <p className="text-amber-ink">{tr("held", { n: s.held })}</p>}
         </div>
-        <Spark deltas={live?.deltas ?? []} label={tr("activity")} tone={state === "offline" ? "warn" : "ok"} />
+        {s && <Spark deltas={live?.deltas ?? []} label={tr("activity")} tone={state === "offline" ? "warn" : "ok"} />}
       </div>
-    </li>
+    </DetailRow>
   );
 }
 
-/** Events written per poll: flat when quiet, a burst when a department works. */
+/** Events written per poll. */
 function Spark({ deltas, label, tone }: { deltas: number[]; label: string; tone: "ok" | "warn" }) {
   const max = Math.max(1, ...deltas);
   const w = 3;
   const gap = 1.5;
   const H = 22;
-  const pad = Array(Math.max(0, BARS - deltas.length)).fill(0).concat(deltas) as number[];
+  const pad = Array(Math.max(0, BARS - deltas.length))
+    .fill(0)
+    .concat(deltas) as number[];
   return (
     <svg role="img" aria-label={`${label} : ${deltas.reduce((a, b) => a + b, 0)}`} width={BARS * (w + gap)} height={H} className="shrink-0 rtl:-scale-x-100">
       {pad.map((d, i) => {
         const h = d === 0 ? 1.5 : 3 + (d / max) * (H - 3);
         return (
-          <rect key={i} x={i * (w + gap)} y={H - h} width={w} height={h} rx={1}
-            className={d === 0 ? "fill-line" : tone === "warn" ? "fill-lamp-warn" : "fill-sign"} />
+          <rect
+            key={i}
+            x={i * (w + gap)}
+            y={H - h}
+            width={w}
+            height={h}
+            rx={1}
+            className={d === 0 ? "fill-line" : tone === "warn" ? "fill-lamp-warn" : "fill-sign"}
+          />
         );
       })}
     </svg>
@@ -277,22 +324,46 @@ function LogList({ items, tr }: { items: LogEntry[]; tr: (k: Key, v?: Record<str
         const ts = hlcMs((e as LogEntry & { ts?: string }).ts);
         const tone = e.status === "accepted" ? "ok" : e.status === "disputed" ? "warn" : "alert";
         return (
-          <li key={e.height} className="arrive grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-baseline gap-x-4 px-5 py-2.5 text-sm">
-            <span className="num text-xs text-ink-faint">#{e.height}</span>
-            <span className="min-w-0">
-              <span className="font-medium">{KINDS[e.kind]?.[lang] ?? e.kind}</span>
-              <span className="text-ink-soft">
-                {" · "}
+          <DetailRow
+            key={e.height}
+            title={KINDS[e.kind]?.[lang] ?? e.kind}
+            subtitle={
+              <>
                 {hospitalName(e.org, lang)}
-                {e.author && <> · {t.roles[e.author.role as keyof typeof t.roles] ?? e.author.role}</>}
-              </span>
-              {e.target && <span className="num ms-2 text-xs text-ink-faint" dir="ltr">{e.target}</span>}
-            </span>
-            <span className="flex items-center gap-2">
-              {ts && <span className="num text-xs text-ink-soft">{fmt.time(ts)}</span>}
-              <Tag tone={tone}>{e.status === "accepted" ? tr("accepted") : e.status === "disputed" ? tr("disputed") : tr("rejected")}</Tag>
-            </span>
-          </li>
+                {ts && (
+                  <>
+                    {" "}
+                    · <span className="num">{fmt.time(ts)}</span>
+                  </>
+                )}
+              </>
+            }
+            summary={<Tag tone={tone}>{e.status === "accepted" ? tr("accepted") : e.status === "disputed" ? tr("disputed") : tr("rejected")}</Tag>}
+          >
+            <div className="space-y-2 text-sm">
+              <p>
+                #{e.height} · {hospitalName(e.org, lang)}
+                {ts && <> · {fmt.dateTime(ts)}</>}
+              </p>
+              {e.author && (
+                <p>
+                  {t.roles[e.author.role] ?? e.author.role} · <bdi dir="ltr">{e.author.user_id}</bdi>
+                </p>
+              )}
+              {e.reason && <p className="text-amber-ink">{e.reason}</p>}
+              {e.target && (
+                <p className="break-all">
+                  <bdi dir="ltr">{e.target}</bdi>
+                </p>
+              )}
+              <details className="border-t border-line pt-2">
+                <summary className="cursor-pointer font-medium text-sign">{t.audit.hash}</summary>
+                <p className="mt-2 break-all text-xs">
+                  <bdi dir="ltr">{e.hash}</bdi>
+                </p>
+              </details>
+            </div>
+          </DetailRow>
         );
       })}
     </ol>

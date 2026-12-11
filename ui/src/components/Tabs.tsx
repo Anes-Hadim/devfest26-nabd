@@ -34,7 +34,10 @@ export function Tabs({
   const prefix = useId();
   const strip = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState(initial);
-  const tabs = Children.toArray(children).filter((child): child is ReactElement<TabProps> => isValidElement<TabProps>(child) && child.type === Tab);
+  // During Fast Refresh, existing elements can still refer to the previous Tab function.
+  const tabs = Children.toArray(children).filter((child): child is ReactElement<TabProps> =>
+    isValidElement<TabProps>(child) && typeof child.props.id === "string" && typeof child.props.label === "string"
+  );
   const active = tabs.find((tab) => tab.props.id === (value ?? selected)) ?? tabs[0];
   const lastId = useRef(active?.props.id);
   const activeId = active?.props.id;

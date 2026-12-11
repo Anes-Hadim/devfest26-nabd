@@ -1,7 +1,7 @@
 "use client";
 
 import type React from "react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ApiError, Unreachable } from "@/api/client";
 import type { Freshness, Order, Step } from "@/api/types";
@@ -10,15 +10,15 @@ import { fill, useI18n } from "@/i18n";
 import { useFormat } from "@/i18n/format";
 import { orderKind, stepLabel, term } from "@/i18n/operations";
 import { deptName } from "@/i18n/places";
-import { IconCheck, IconChevron, IconClock, IconHistory } from "@/components/icons";
+import { IconChevron, IconClock, IconHistory } from "@/components/icons";
 import { openAction, useNextAction } from "@/actions/open";
-import { specOf } from "@/actions/specs";
+import DetailDialog from "./DetailDialog";
 
 const LAMP: Record<LinkState, string> = {
   checking: "bg-ink-faint/40",
   unreachable: "bg-transparent ring-2 ring-inset ring-alert",
-  connected: "bg-lamp-ok shadow-[0_0_0_3px_color-mix(in_oklch,var(--color-lamp-ok)_22%,transparent)]",
-  offline: "bg-lamp-warn shadow-[0_0_0_3px_color-mix(in_oklch,var(--color-lamp-warn)_28%,transparent)]",
+  connected: "bg-lamp-ok",
+  offline: "bg-lamp-warn",
   rebuilding: "bg-lamp-stop lamp-busy",
 };
 
@@ -228,59 +228,52 @@ export function OrderRow({
       ? fill(t.work.orderedBy, { dept: deptName(o.order.ordered_by, lang) })
       : fill(t.work.performedBy, { dept: deptName(o.performed_by, lang) });
   const refused = o.progress.some((s) => s.decision === "deny");
-  const marker = o.done ? "bg-sign" : o.overdue || refused ? "bg-alert" : o.due_by ? "bg-lamp-warn" : "bg-line";
+  const [expanded, setExpanded] = useState(false);
   const isPatient = o.order.ref === `Patient/${o.order.patient}`;
-  const href = o.order.patient ? `/patient/?id=${encodeURIComponent(o.order.patient)}` : null;
+  const href = perspective !== "patient" && o.order.patient ? `/patient/?id=${encodeURIComponent(o.order.patient)}` : null;
   const action = useNextAction()(o.done ? null : o.next_step);
+  const title = patientName || term(o.order.what, lang) || orderKind(o.order.type, lang);
+  const kind = orderKind(o.order.type, lang);
+  const detail = term(o.order.what, lang);
+  const start = () => {
+    if (!action) return;
+    setExpanded(false);
+    openAction({ type: action, patient: o.order.patient, order: o.order.ref });
+  };
   return (
-    <div className="arrive relative grid gap-x-8 gap-y-2.5 py-3.5 pe-4 ps-5 transition-colors hover:bg-hover/60 md:grid-cols-[minmax(0,1fr)_minmax(13rem,20rem)]">
-      <span aria-hidden className={`absolute inset-y-3 start-0 w-[3px] rounded-e ${marker}`} />
-      <div className="min-w-0">
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-soft">
-          <span className="font-semibold uppercase tracking-[0.04em] text-ink-soft rtl:normal-case rtl:tracking-normal">{orderKind(o.order.type, lang)}</span>
-          <span aria-hidden>·</span>
-          <span>{who}</span>
-          {ordered ? <span className="num">· {fmt.ago(ordered)}</span> : null}
-        </p>
-        <p className="mt-0.5 truncate text-base font-semibold leading-snug">
-          {isPatient && href ? (
-            <Link href={href} className="hover:text-sign hover:underline hover:underline-offset-4">{patientName ?? term(o.order.what, lang)}</Link>
-          ) : (
-            term(o.order.what, lang) || "—"
-          )}
-        </p>
-        <div className="mt-1 flex flex-wrap items-center gap-2">
-          {patientName && href && !isPatient && (
-            <Link href={href} className="text-sm font-medium text-ink underline decoration-line underline-offset-4 hover:decoration-sign">
-              {patientName}
-            </Link>
-          )}
-          {o.due_by && !o.done && (
-            <Tag tone={o.overdue ? "alert" : "warn"}>
-              <IconClock size={12} />
-              {fill(o.overdue ? t.work.overdue : t.work.dueBy, { date: fmt.dateTime(o.due_by * 1000) })}
-            </Tag>
-          )}
-          {refused && <Tag tone="alert">{stepLabel("consent signed", lang)} ✕</Tag>}
-        </div>
-      </div>
-      <div className="self-center">
-        {o.progress.length > 1 && <OrderTrack steps={o.progress} />}
-        {(o.done || (!action && o.progress.length <= 1)) && <p className="mt-1.5 text-xs">
-          {o.done ? (
-            <span className="inline-flex items-center gap-1 font-semibold text-sign"><IconCheck size={13} /> {t.work.done}</span>
-          ) : (
-            o.next_step && <span className="text-ink-soft">{fill(t.work.next, { step: stepLabel(o.next_step, lang) })}</span>
-          )}
-        </p>}
-        {action && (
-          <button type="button" onClick={() => openAction({ type: action, patient: o.order.patient, order: o.order.ref })}
-            className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-md bg-sign px-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-sign-deep">
-            {specOf(action)?.label[lang]}
-            <IconChevron size={14} className="rtl:-scale-x-100" />
-          </button>
-        )}
-      </div>
+    <div className="flex items-center gap-3 px-4 sm:px-5">
+      <button type="button" aria-haspopup="dialog" onClick={() => setExpanded(true)}
+        className="flex min-h-16 min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 py-3 text-start text-sm hover:text-sign">
+        <span className="font-semibold">{title}</span>
+        {o.overdue && !o.done && <Tag tone="alert"><IconClock size={13} />{t.work.lateLabel}</Tag>}
+        {perspective === "patient" && o.done && <Tag tone="ok">{t.work.done}</Tag>}
+        {refused && <Tag tone="alert">{stepLabel("consent signed", lang)} ✕</Tag>}
+        <IconChevron size={15} className="text-ink-faint rtl:-scale-x-100" />
+      </button>
+      {action && <Button className="ms-auto" aria-label={t.work.process + " · " + title} onClick={start}>{t.work.process}</Button>}
+      {expanded && (
+        <DetailDialog title={title} onClose={() => setExpanded(false)}>
+          <div className="space-y-4 text-sm">
+            <div className="space-y-1">
+              <p className="font-semibold">{kind}</p>
+              {!isPatient && detail && detail !== kind && detail !== title && <p>{detail}</p>}
+              <p className="text-ink-soft">{who}{ordered ? " · " + fmt.dateTime(ordered) : ""}</p>
+            </div>
+            {o.due_by && !o.done && (
+              <Tag tone={o.overdue ? "alert" : "warn"}><IconClock size={13} />
+                {fill(o.overdue ? t.work.overdue : t.work.dueBy, { date: fmt.dateTime(o.due_by * 1000) })}
+              </Tag>
+            )}
+            {o.progress.length > 1 && <OrderTrack steps={o.progress} />}
+            {o.done ? <Tag tone="ok">{t.work.done}</Tag> :
+              o.next_step && <p>{fill(t.work.next, { step: stepLabel(o.next_step, lang) })}</p>}
+            <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
+              {href && <Link href={href} className="font-medium text-sign hover:underline">{t.ui.openFile}</Link>}
+              {action && <Button className="ms-auto" onClick={start}>{t.work.process}</Button>}
+            </div>
+          </div>
+        </DetailDialog>
+      )}
     </div>
   );
 }

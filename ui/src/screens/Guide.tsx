@@ -2,6 +2,7 @@
 
 import { Tab, Tabs } from "@/components/Tabs";
 
+import { canUseTechnicalTools } from "@/api/roles";
 import { DEMO } from "@/demo";
 import { SCENARIOS } from "@/demoScenarios";
 import AppShell from "@/components/AppShell";
@@ -19,8 +20,8 @@ const START: { title: L; body: L }[] = [
   {
     title: { fr: "Ouvrez « À faire »", ar: "افتحوا «المهام»" },
     body: {
-      fr: "Tout ce que votre service doit faire maintenant, le plus urgent en haut. Un trait rouge : en retard. Le bouton vert sur une ligne fait l'étape suivante, déjà remplie pour ce patient.",
-      ar: "كل ما يجب على مصلحتكم فعله الآن، الأكثر استعجالا في الأعلى. خط أحمر: متأخر. الزر الأخضر على السطر ينجز الخطوة التالية معبأة مسبقا لهذا المريض.",
+      fr: "Cliquez sur un nom pour consulter la demande et son échéance. « Traiter » ouvre le formulaire du patient. Retrouvez les tâches terminées dans « Terminées ».",
+      ar: "اضغطوا على الاسم لعرض الطلب وموعده. يفتح زر «معالجة» استمارة المريض. تظهر المهام المكتملة في «المنتهية».",
     },
   },
   {
@@ -336,7 +337,7 @@ export default function Guide() {
             ))}
           </dl>
         </Tab>
-        {DEMO && (
+        {DEMO && canUseTechnicalTools(user?.role) && (
           <Tab id="demo" label={t.nav.demo} sheet>
             <div className="divide-y divide-line">
               {SCENARIOS.map((scenario) => (

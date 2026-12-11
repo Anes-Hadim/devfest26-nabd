@@ -1,5 +1,10 @@
+import TechnicalPage from "@/components/TechnicalPage";
 import Demo from "@/screens/Demo";
 
 export default function Page() {
-  return <Demo />;
+  return (
+    <TechnicalPage demoOnly>
+      <Demo />
+    </TechnicalPage>
+  );
 }

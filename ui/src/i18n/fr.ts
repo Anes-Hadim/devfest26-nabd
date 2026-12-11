@@ -46,6 +46,7 @@ const fr = {
   },
 
   demo: {
+    technicalProfile: "Direction (outils techniques)",
     pc: "Poste (démo)",
     title: "Comptes de démonstration",
     note: "Visible en développement seulement. Mot de passe\u00a0:\u00a0nabd\u2011demo",
@@ -67,7 +68,7 @@ const fr = {
   login: {
     capsLock: "Majuscules activées",
     forgot: "Mot de passe oublié ? Adressez-vous au service informatique de l'hôpital.",
-    demoShow: "Afficher les comptes de démonstration",
+    demoShow: "Profils suggérés",
   },
 
   ui: {
@@ -151,6 +152,7 @@ const fr = {
   },
 
   prov: {
+    staleShort: "Copie ancienne",
     here: "Tenu par ce service",
     copy: "Copie de {dept}, {t}",
     stale: "Copie de {dept}, sans nouvelles depuis {t}",
@@ -170,7 +172,9 @@ const fr = {
     hereEmpty: "Aucun patient pris en charge par ce service.",
     held: "En attente d'accord",
     heldEmpty: "Rien en attente.",
-    includeDone: "Inclure les terminées",
+    completed: "Terminées",
+    completedEmpty: "Aucune tâche terminée.",
+    process: "Traiter",
     next: "Prochaine étape : {step}",
     done: "Terminé",
     orderedBy: "Demandé par {dept}",
@@ -191,6 +195,7 @@ const fr = {
     none: "Aucun patient ne correspond à « {q} ».",
     empty: "Aucun patient enregistré sur ce poste.",
     colName: "Nom",
+    colSex: "Sexe",
     colAge: "Âge",
     colBorn: "Né(e) le",
     colNin: "NIN",
@@ -199,6 +204,7 @@ const fr = {
   },
 
   file: {
+    identity: "Identité et séjour",
     merged: "Ce dossier est un doublon fusionné. Le dossier à jour est celui de",
     back: "Patients",
     born: "Né(e) le {date}",
@@ -270,6 +276,8 @@ const fr = {
   },
 
   net: {
+    diagnostics: "Diagnostic",
+    noPeers: "Aucun service relié.",
     title: "Réseau",
     inside: "Dans l'hôpital",
     insideHelp: "Chaque service garde sa propre copie et la partage directement avec les autres. Aucun serveur central.",
@@ -327,6 +335,9 @@ const fr = {
   },
 
   audit: {
+    details: "Détails techniques",
+    hash: "Empreinte",
+    prevHash: "Empreinte précédente",
     title: "Journal",
     intro: "Chaque lecture et chaque action faites sur ce poste. Les lignes sont enchaînées : modifier une ligne passée casse la chaîne.",
     intact: "Chaîne intacte : {n} entrées vérifiées.",

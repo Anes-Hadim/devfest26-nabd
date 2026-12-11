@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { DEMO } from "@/demo";
 import { api, ApiError, Unreachable } from "@/api/client";
 import { DEMO_PASSWORD, DEMO_USERS, ROLE_DEPARTMENT, homeFor, wrongDepartment } from "@/api/roles";
-import { NODES, nodeIsFixed, nodeUrl, setNodeUrl } from "@/api/nodes";
+import { NODES, nodeIsFixed, nodeRef, nodeUrl, setNodeUrl } from "@/api/nodes";
 import { useNodeStatus } from "@/api/useNodeStatus";
 import { useAuth } from "@/auth/AuthContext";
 import DemoAccounts from "@/components/DemoAccounts";
@@ -281,10 +281,15 @@ export default function Login() {
           <DemoAccounts
             here={status?.department}
             onPick={(id) => {
-              // a demo account from another department: go to that department's PC
-              const role = DEMO_USERS.find((u) => u.id === id)?.role ?? "";
-              const target = NODES.find((n) => id.startsWith(`${n.hospital}-`) && n.dept === ROLE_DEPARTMENT[role]);
-              if (target && target.url !== node) {
+              const profile = DEMO_USERS.find((account) => account.id === id);
+              if (!profile) return;
+              const department = ROLE_DEPARTMENT[profile.role];
+              const profileHospital = NODES.find((n) => id.startsWith(`${n.hospital}-`))?.hospital;
+              const current = nodeRef();
+              const target = department === "governance" && current?.hospital === profileHospital
+                ? current
+                : NODES.find((n) => n.hospital === profileHospital && n.dept === (department === "governance" ? "admission" : department));
+              if (target && target.url !== nodeUrl()) {
                 if (fixed && !process.env.NEXT_PUBLIC_API_URL) {
                   // this page is served by one department's PC: open the right PC instead
                   window.location.href = `${target.url}/login/?u=${encodeURIComponent(id)}`;

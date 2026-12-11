@@ -113,7 +113,7 @@ html[dir="rtl"] .eyebrow {
 
 /* The status lamp eases between states; while rebuilding it breathes. */
 .lamp {
-  transition: background-color 400ms var(--ease-out), box-shadow 400ms var(--ease-out);
+  transition: background-color 400ms var(--ease-out);
 }
 .lamp-busy {
   animation: breathe 2.4s ease-in-out infinite;

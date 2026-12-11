@@ -1,5 +1,10 @@
+import TechnicalPage from "@/components/TechnicalPage";
 import Members from "@/screens/Members";
 
 export default function Page() {
-  return <Members />;
+  return (
+    <TechnicalPage>
+      <Members />
+    </TechnicalPage>
+  );
 }

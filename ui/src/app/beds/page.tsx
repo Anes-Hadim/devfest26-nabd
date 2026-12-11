@@ -1,5 +1,6 @@
+import { Suspense } from "react";
 import Beds from "@/screens/Beds";
 
 export default function Page() {
-  return <Beds />;
+  return <Suspense><Beds /></Suspense>;
 }

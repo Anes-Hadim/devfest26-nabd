@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { api } from "@/api/client";
 import { ageParts, displayName, hlcMs, refId } from "@/api/fhir";
@@ -27,18 +26,16 @@ function Content() {
   const fmt = useFormat();
   const { user } = useAuth();
   const age = useAge();
-  const [includeDone, setIncludeDone] = useState(false);
-  const wl = usePoll((tok) => api.worklist(tok, includeDone), [includeDone], 8000);
+  const wl = usePoll((tok) => api.worklist(tok, true), [], 8000);
   const { byId } = usePatients();
   const name = (id: string | null) => (id ? (byId.has(refId(id)) ? displayName(byId.get(refId(id))!.resource) : t.common.unknownPatient) : undefined);
 
   const w = wl.data;
-  const overdue = w?.to_do.filter((o) => o.overdue && !o.done).length ?? 0;
-  const completedFilter = (
-    <label className="ms-auto inline-flex min-h-9 cursor-pointer items-center gap-2 text-xs text-ink-soft hover:text-ink">
-      <input type="checkbox" checked={includeDone} onChange={(e) => setIncludeDone(e.target.checked)} className="size-4 accent-[var(--color-sign)]" />
-      {t.work.includeDone}
-    </label>
+  const todo = (w?.to_do ?? []).filter((o) => !o.done).sort((a, b) => Number(!!b.overdue) - Number(!!a.overdue));
+  const mine = (w?.my_orders ?? []).filter((o) => !o.done);
+  // A request created and fulfilled here belongs to both lists. Show it once in history.
+  const completed = Array.from(new Map([...(w?.to_do ?? []), ...(w?.my_orders ?? [])].filter((o) => o.done).map((o) => [o.order.ref, o])).values()).sort(
+    (a, b) => (hlcMs(b.order.ordered_at) ?? 0) - (hlcMs(a.order.ordered_at) ?? 0),
   );
   const first = user?.name.replace(/\s*\(.*\)$/, "") ?? "";
 
@@ -58,40 +55,37 @@ function Content() {
       {!w && <LoadState error={wl.error} loading={wl.loading} onRetry={wl.reload} />}
 
       {w && (
-        <Tabs label={t.work.title} initial={w.to_do.length ? "todo" : w.my_orders.length ? "mine" : w.patients_here.length ? "here" : w.held.length ? "held" : "todo"}>
-          <Tab id="todo" label={t.work.todo} count={w.to_do.length} tone={overdue ? "alert" : undefined}>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              {overdue > 0 && <span className="num text-sm font-semibold text-alert">{t.work.lateLabel} · {overdue}</span>}
-              {completedFilter}
-            </div>
-            {w.to_do.length === 0 ? (
-              <Empty>{t.work.todoEmpty}</Empty>
-            ) : (
-              <ul className="divide-y divide-line overflow-hidden rounded-lg bg-white shadow-panel">
-                {[...w.to_do].sort((a, b) => Number(!!b.overdue) - Number(!!a.overdue)).map((o) => (
-                  <li key={o.order.ref}>
-                    <OrderRow o={o} perspective="performer" patientName={name(o.order.patient)} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Tab>
-          <Tab id="mine" label={t.work.mine} count={w.my_orders.length}>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              {completedFilter}
-            </div>
-            {w.my_orders.length === 0 ? (
-              <Empty>{t.work.mineEmpty}</Empty>
-            ) : (
-              <ul className="divide-y divide-line overflow-hidden rounded-lg bg-white shadow-panel">
-                {w.my_orders.map((o) => (
-                  <li key={o.order.ref}>
-                    <OrderRow o={o} perspective="requester" patientName={name(o.order.patient)} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Tab>
+        <Tabs label={t.work.title} initial={todo.length ? "todo" : mine.length ? "mine" : w.patients_here.length ? "here" : w.held.length ? "held" : "todo"}>
+          {[
+            { id: "todo", label: t.work.todo, rows: todo, empty: t.work.todoEmpty },
+            { id: "mine", label: t.work.mine, rows: mine, empty: t.work.mineEmpty },
+            { id: "completed", label: t.work.completed, rows: completed, empty: t.work.completedEmpty },
+          ].map(({ id, label, rows, empty }) => (
+            <Tab
+              key={id}
+              id={id}
+              label={label}
+              count={rows.length}
+              sheet={rows.length > 0}
+              tone={id === "todo" && rows.some((o) => o.overdue) ? "alert" : undefined}
+            >
+              {rows.length === 0 ? (
+                <Empty>{empty}</Empty>
+              ) : (
+                <ul className="divide-y divide-line">
+                  {rows.map((o) => (
+                    <li key={o.order.ref} className="hover:bg-hover/50">
+                      <OrderRow
+                        o={o}
+                        perspective={id === "mine" || o.performed_by !== w.department ? "requester" : "performer"}
+                        patientName={name(o.order.patient)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Tab>
+          ))}
           <Tab id="here" label={t.work.here} count={w.patients_here.length}>
             {w.patients_here.length === 0 ? (
               <Empty>{t.work.hereEmpty}</Empty>
@@ -106,7 +100,7 @@ function Content() {
                       <Link href={`/patient/?id=${encodeURIComponent(pid)}`} className="block px-4 py-3 transition-colors hover:bg-hover">
                         <span className="block text-sm font-semibold">{pr ? displayName(pr) : t.common.unknownPatient}</span>
                         <span className="block text-xs text-ink-soft">
-                          {[age(pr?.birthDate), p.status ? t.encounter[p.status] ?? p.status : null, since ? fill(t.work.since, { t: fmt.ago(since) }) : null]
+                          {[age(pr?.birthDate), p.status ? (t.encounter[p.status] ?? p.status) : null, since ? fill(t.work.since, { t: fmt.ago(since) }) : null]
                             .filter(Boolean)
                             .join(t.listSep)}
                         </span>
@@ -123,7 +117,9 @@ function Content() {
             ) : (
               <ul className="divide-y divide-line overflow-hidden rounded-lg bg-white shadow-panel">
                 {w.held.map((h) => (
-                  <li key={h.ref} className="px-4 py-3 text-sm">{h.what ?? h.ref}</li>
+                  <li key={h.ref} className="px-4 py-3 text-sm">
+                    {h.what || t.work.held}
+                  </li>
                 ))}
               </ul>
             )}
