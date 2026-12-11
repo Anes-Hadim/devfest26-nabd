@@ -29,6 +29,8 @@ type Status = {
   raft?: { state?: string }; quorum?: boolean; height?: number; outbox_pending?: number;
 };
 
+const fill = (state: string, extra?: boolean) =>
+  state === "up" && !extra ? "fill-lamp-ok" : state === "isolated" || state === "frozen" || extra ? "fill-lamp-warn" : "fill-lamp-stop";
 const tone = (state: string, extra?: boolean) =>
   state === "up" && !extra ? "bg-lamp-ok" : state === "isolated" || state === "frozen" || extra ? "bg-lamp-warn" : "bg-lamp-stop";
 
@@ -47,7 +49,9 @@ export default function NetworkMap({ items }: { items: Service[] }) {
   const upGws = hospitals.filter((h) => gw(h)?.state === "up");
   const height = Math.max(0, ...hospitals.map((h) => st(gw(h)).height ?? 0));
   const majority = upGws.length >= 2 && upGws.some((h) => st(gw(h)).quorum);
-  const pos = [16.6, 50, 83.4];
+  // a hospital is linked when its gateway runs and is not cut off
+  const linked = (h: string) => gw(h)?.state === "up" && !st(gw(h)).isolated;
+  const node: Record<string, [number, number]> = { "H-A": [60, 86], "H-B": [300, 86], "H-C": [180, 30] };
 
   return (
     <div className="overflow-hidden rounded-lg bg-white shadow-panel">
@@ -59,16 +63,25 @@ export default function NetworkMap({ items }: { items: Service[] }) {
             {majority ? tr("agree", { n: upGws.length, h: height }) : tr("noMajority")}
           </p>
         </div>
-        <svg viewBox="0 0 100 14" className="mt-1 h-12 w-full" preserveAspectRatio="none" aria-hidden>
-          {[[0, 1], [1, 2], [0, 2]].map(([a, b]) => {
-            const ok = gw(hospitals[a])?.state === "up" && gw(hospitals[b])?.state === "up";
-            const curve = a === 0 && b === 2;
-            return curve ? (
-              <path key={`${a}${b}`} d={`M ${pos[a]} 7 Q 50 -4 ${pos[b]} 7`} fill="none" vectorEffect="non-scaling-stroke"
-                className={ok ? "stroke-sign" : "stroke-alert"} strokeDasharray={ok ? undefined : "1.2 1"} style={{ strokeWidth: 1.5 }} />
-            ) : (
-              <line key={`${a}${b}`} x1={pos[a]} y1="7" x2={pos[b]} y2="7" vectorEffect="non-scaling-stroke"
-                className={ok ? "stroke-sign" : "stroke-alert"} strokeDasharray={ok ? undefined : "4 3"} style={{ strokeWidth: 1.5 }} />
+        {/* the three gateways and the links between them: green when up, red and dashed when cut */}
+        <svg viewBox="0 0 360 118" className="mx-auto mt-1 block h-28 w-full max-w-md" role="img" aria-label={tr("wan")}>
+          {[["H-A", "H-B"], ["H-B", "H-C"], ["H-A", "H-C"]].map(([a, b]) => {
+            const ok = linked(a) && linked(b);
+            return (
+              <line key={a + b} x1={node[a][0]} y1={node[a][1]} x2={node[b][0]} y2={node[b][1]} strokeWidth={2.5}
+                className={ok ? "stroke-sign" : "stroke-alert"} strokeDasharray={ok ? undefined : "7 6"} />
+            );
+          })}
+          {hospitals.map((h) => {
+            const g = gw(h);
+            const [x, y] = node[h];
+            return (
+              <g key={h}>
+                <circle cx={x} cy={y} r={10} className={fill(g?.state ?? "stopped", st(g).isolated)} stroke="white" strokeWidth={3} />
+                <text x={x} y={y + (y < 50 ? -18 : 30)} textAnchor="middle" className="fill-ink text-[13px] font-semibold">
+                  {hospitalName(h, lang).split(/[,،]/)[0]}
+                </text>
+              </g>
             );
           })}
         </svg>
