@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { api, ApiError, Unreachable } from "@/api/client";
-import { DEMO_PASSWORD, wrongDepartment } from "@/api/roles";
+import { DEMO_PASSWORD, DEMO_USERS, ROLE_DEPARTMENT, wrongDepartment } from "@/api/roles";
+import { NODES, nodeIsFixed, nodeUrl, setNodeUrl } from "@/api/nodes";
 import { useNodeStatus } from "@/api/useNodeStatus";
 import { useAuth } from "@/auth/AuthContext";
 import DemoAccounts from "@/components/DemoAccounts";
@@ -11,7 +12,7 @@ import DepartmentSign from "@/components/DepartmentSign";
 import LanguageSwitch from "@/components/LanguageSwitch";
 import { fill, useI18n } from "@/i18n";
 import { useFormat } from "@/i18n/format";
-import { deptName } from "@/i18n/places";
+import { deptName, hospitalName } from "@/i18n/places";
 
 type Problem =
   | { kind: "missing" | "wrongPassword" | "unreachable" | "rebuilding" }
@@ -42,6 +43,13 @@ export default function Login() {
   const [caps, setCaps] = useState(false);
   const [clock, setClock] = useState<number | null>(null);
   const fmt = useFormat();
+  // demo only: which PC this browser plays (a real department PC serves its own UI)
+  const [fixed, setFixed] = useState(true);
+  const [node, setNode] = useState("");
+  useEffect(() => {
+    setFixed(nodeIsFixed());
+    setNode(nodeUrl());
+  }, []);
   const userRef = useRef<HTMLInputElement>(null);
   const passRef = useRef<HTMLInputElement>(null);
 
@@ -133,30 +141,53 @@ export default function Login() {
   const isWarning = showProblem?.kind === "rebuilding" || (showProblem?.kind === "locked" && !locked);
 
   return (
-    <div className="grid min-h-dvh grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
-      <DepartmentSign status={status} state={state} />
-
-      <main className="flex min-h-dvh flex-col px-6 py-6 sm:px-10 lg:px-16 lg:py-10">
-        <div className="flex items-center justify-between gap-4">
-          <p className="text-base text-ink-soft" suppressHydrationWarning>
+    <div className="flex min-h-dvh flex-col">
+      <header className="flex items-center justify-between gap-4 px-6 py-4 sm:px-10">
+        <p className="flex items-center gap-2 text-sm font-semibold">
+          <span aria-hidden className="grid size-6 place-items-center rounded-md bg-sign text-white">
+            <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 10.5h3.5l2-5 3 9 2-6 1.2 2H18" /></svg>
+          </span>
+          <span lang="fr" dir="ltr">Nabd</span>
+          <span lang="ar" dir="rtl" className="font-arabic font-normal text-ink-soft">نبض</span>
+        </p>
+        <div className="flex items-center gap-4">
+          <p className="hidden text-sm text-ink-soft sm:block" suppressHydrationWarning>
             {clock && (
               <>
-                <span className="first-letter:uppercase inline-block">{fmt.longDate(clock)}</span>
-                <span className="ms-3 font-bold tabular-nums text-ink">{fmt.hm(clock)}</span>
+                <span className="inline-block first-letter:uppercase">{fmt.longDate(clock)}</span>
+                <span className="num ms-2 font-semibold text-ink">{fmt.hm(clock)}</span>
               </>
             )}
           </p>
+          {SHOW_DEMO && !fixed && (
+            <label className="flex items-center gap-2 text-xs text-ink-soft">
+              <span className="hidden md:inline">{t.demo.pc}</span>
+              <select
+                value={node}
+                onChange={(e) => { setNodeUrl(e.target.value); setNode(e.target.value); setProblem(null); }}
+                className="h-8 rounded-md bg-white px-2 text-sm text-ink shadow-panel outline-none focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--color-sign)_18%,transparent)]"
+              >
+                {NODES.map((n) => (
+                  <option key={n.url} value={n.url}>{hospitalName(n.hospital, lang)} · {deptName(n.dept, lang)}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <LanguageSwitch />
         </div>
+      </header>
 
-        <div className="my-auto w-full max-w-[30rem] py-10">
-          <div className="rounded-xl border border-line bg-white px-6 py-8 sm:px-10 sm:py-10">
-            <h1 className="text-2xl font-bold leading-tight tracking-[-0.015em]">{t.form.title}</h1>
-            <p className="mt-2 mb-8 text-lg text-ink-soft">{t.form.intro}</p>
+      <main className="mx-auto grid w-full max-w-[64rem] flex-1 items-center gap-12 px-6 pb-12 pt-4 sm:px-10 lg:grid-cols-[minmax(0,1fr)_25rem] lg:gap-20">
+        <DepartmentSign status={status} state={state} />
 
-            <form onSubmit={submit} noValidate className="flex flex-col gap-6">
+        <div className="w-full">
+          <div className="rounded-xl bg-white px-6 py-7 shadow-panel sm:px-8">
+            <h1 className="text-xl font-semibold tracking-[-0.01em]">{t.form.title}</h1>
+            <p className="mt-1 mb-6 text-sm text-ink-soft">{t.form.intro}</p>
+
+            <form onSubmit={submit} noValidate className="flex flex-col gap-5">
               <div>
-                <label htmlFor="username" className="mb-2 block text-base font-bold">
+                <label htmlFor="username" className="mb-1.5 block text-sm font-medium">
                   {t.form.username}
                 </label>
                 <div dir="ltr" className="relative">
@@ -173,17 +204,17 @@ export default function Login() {
                     onChange={(e) => setUsername(e.target.value)}
                     aria-describedby="username-hint"
                     aria-invalid={problem?.kind === "wrongPassword" || undefined}
-                    className="h-14 w-full rounded-lg border-2 border-rule bg-white pe-4 ps-12 text-lg text-ink placeholder:text-ink-soft/60 hover:border-ink-soft focus:border-sign aria-[invalid]:border-alert"
+                    className="h-11 w-full rounded-md border border-rule bg-white pe-3 ps-10 text-base text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-faint hover:border-ink-soft focus:border-sign focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--color-sign)_18%,transparent)] aria-[invalid]:border-alert"
                     placeholder="H-A-…"
                   />
                 </div>
-                <p id="username-hint" className="mt-1.5 text-sm text-ink-soft">
+                <p id="username-hint" className="mt-1 text-xs text-ink-soft">
                   {t.form.usernameHint}
                 </p>
               </div>
 
               <div>
-                <label htmlFor="password" className="mb-2 block text-base font-bold">
+                <label htmlFor="password" className="mb-1.5 block text-sm font-medium">
                   {t.form.password}
                 </label>
                 <div dir="ltr" className="relative">
@@ -201,7 +232,7 @@ export default function Login() {
                     onBlur={() => setCaps(false)}
                     aria-describedby={caps ? "caps" : undefined}
                     aria-invalid={problem?.kind === "wrongPassword" || undefined}
-                    className="h-14 w-full rounded-lg border-2 border-rule bg-white pe-14 ps-12 text-lg text-ink hover:border-ink-soft focus:border-sign aria-[invalid]:border-alert"
+                    className="h-11 w-full rounded-md border border-rule bg-white pe-12 ps-10 text-base text-ink outline-none transition-[border-color,box-shadow] hover:border-ink-soft focus:border-sign focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--color-sign)_18%,transparent)] aria-[invalid]:border-alert"
                   />
                   <button
                     type="button"
@@ -209,13 +240,13 @@ export default function Login() {
                     aria-label={reveal ? t.form.hide : t.form.show}
                     aria-pressed={reveal}
                     aria-controls="password"
-                    className="absolute inset-y-1.5 end-1.5 flex w-11 items-center justify-center rounded-md text-ink-soft hover:bg-tile hover:text-sign"
+                    className="absolute inset-y-1 end-1 flex w-9 items-center justify-center rounded text-ink-soft hover:bg-hover hover:text-ink"
                   >
                     <EyeIcon open={!reveal} />
                   </button>
                 </div>
                 {caps && (
-                  <p id="caps" role="status" className="mt-1.5 flex items-center gap-1.5 text-sm font-bold text-amber-ink">
+                  <p id="caps" role="status" className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-amber-ink">
                     <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m12 4 7 8h-4v6H9v-6H5z" /></svg>
                     {t.login.capsLock}
                   </p>
@@ -225,9 +256,7 @@ export default function Login() {
               {showProblem && (
                 <div
                   role={isWarning ? "status" : "alert"}
-                  className={`rounded-md border-s-4 px-4 py-3 text-base leading-snug tabular-nums ${
-                    isWarning ? "border-lamp-warn bg-[#fbf1dc] text-amber-ink" : "border-alert bg-[#fbeceb] text-alert"
-                  }`}
+                  className={`num rounded-md px-3 py-2.5 text-sm leading-snug ${isWarning ? "bg-amber-tint text-amber-ink" : "bg-alert-tint text-alert"}`}
                 >
                   {message(showProblem)}
                 </div>
@@ -236,14 +265,14 @@ export default function Login() {
               <button
                 type="submit"
                 disabled={busy || locked || rebuilding}
-                className="flex h-14 items-center justify-center gap-3 rounded-lg bg-sign px-5 text-lg font-bold text-white hover:bg-sign-deep active:translate-y-px disabled:cursor-not-allowed disabled:bg-rule"
+                className="flex h-11 items-center justify-center gap-2.5 rounded-md bg-sign px-4 text-base font-medium text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] transition-[background-color,transform] duration-150 hover:bg-sign-deep active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-rule"
               >
                 {busy && <span aria-hidden className="spin size-4 rounded-full border-2 border-white/40 border-t-white" />}
                 {busy ? t.form.submitting : rebuilding ? t.form.blockedRebuild : t.form.submit}
               </button>
             </form>
 
-            <div className="mt-8 border-t border-line pt-5 text-sm leading-relaxed text-ink-soft">
+            <div className="mt-6 border-t border-line pt-4 text-xs leading-relaxed text-ink-soft">
               <p>{t.login.forgot}</p>
               <p className="mt-1">{t.login.session}</p>
             </div>
@@ -253,6 +282,13 @@ export default function Login() {
             <DemoAccounts
               here={status?.department}
               onPick={(id) => {
+                // a demo account from another department: go to that department's PC
+                const role = DEMO_USERS.find((u) => u.id === id)?.role ?? "";
+                const target = NODES.find((n) => id.startsWith(`${n.hospital}-`) && n.dept === ROLE_DEPARTMENT[role]);
+                if (!fixed && target && target.url !== node) {
+                  setNodeUrl(target.url);
+                  setNode(target.url);
+                }
                 setUsername(id);
                 setPassword(DEMO_PASSWORD);
                 setProblem(null);
@@ -268,8 +304,8 @@ export default function Login() {
 
 function FieldIcon({ kind }: { kind: "user" | "lock" }) {
   return (
-    <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-      className="pointer-events-none absolute inset-y-0 left-4 my-auto text-ink-soft">
+    <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
+      className="pointer-events-none absolute inset-y-0 left-3 my-auto text-ink-faint">
       {kind === "user" ? (
         <>
           <circle cx="12" cy="8" r="4" />
@@ -287,7 +323,7 @@ function FieldIcon({ kind }: { kind: "user" | "lock" }) {
 
 function EyeIcon({ open }: { open: boolean }) {
   return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
       <circle cx="12" cy="12" r="3" />
       {!open && <path d="M4 4l16 16" />}

@@ -63,10 +63,13 @@ export function usePoll<T>(
     const id = intervalMs > 0 ? setInterval(() => document.visibilityState === "visible" && run(), intervalMs) : undefined;
     const onShow = () => intervalMs > 0 && document.visibilityState === "visible" && run();
     document.addEventListener("visibilitychange", onShow);
+    // something was just recorded on this PC: read again now, not at the next tick
+    window.addEventListener("nabd:changed", run);
     return () => {
       alive = false;
       if (id) clearInterval(id);
       document.removeEventListener("visibilitychange", onShow);
+      window.removeEventListener("nabd:changed", run);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, intervalMs, tick, ...deps]);

@@ -41,9 +41,9 @@ function Content() {
 
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div className="w-full max-w-md">
-          <label htmlFor="q" className="mb-1.5 block text-base font-bold">{t.patients.search}</label>
+          <label htmlFor="q" className="mb-1.5 block text-sm font-medium">{t.patients.search}</label>
           <div className="relative">
-            <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="pointer-events-none absolute inset-y-0 start-3.5 my-auto text-ink-soft">
+            <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="pointer-events-none absolute inset-y-0 start-3 my-auto text-ink-faint">
               <circle cx="11" cy="11" r="7" />
               <path d="m20 20-3.5-3.5" />
             </svg>
@@ -54,12 +54,12 @@ function Content() {
               onChange={(e) => setQ(e.target.value)}
               placeholder={t.patients.searchHint}
               autoComplete="off"
-              className="h-12 w-full rounded-md border-2 border-rule bg-white pe-3.5 ps-11 text-lg placeholder:text-base placeholder:text-ink-soft/80 focus:border-sign"
+              className="h-10 w-full rounded-md border border-rule bg-white outline-none transition-[border-color,box-shadow] placeholder:text-ink-faint focus:border-sign focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--color-sign)_18%,transparent)] pe-3 ps-10 text-base"
             />
           </div>
         </div>
         {data && (
-          <p className="text-base text-ink-soft" aria-live="polite">
+          <p className="num text-sm text-ink-soft" aria-live="polite">
             {rows.length === 1 ? t.patients.countOne : fill(t.patients.count, { n: rows.length })}
           </p>
         )}
@@ -68,12 +68,12 @@ function Content() {
       {!data && <LoadState error={error} loading={loading} onRetry={reload} />}
 
       {data && (
-        <div className="overflow-hidden rounded-lg border border-line bg-white">
+        <div className="overflow-hidden rounded-lg bg-white shadow-panel">
           {rows.length === 0 ? (
             <Empty>{total === 0 ? t.patients.empty : fill(t.patients.none, { q })}</Empty>
           ) : (
-            <table className="w-full text-start text-base">
-              <thead className="border-b border-line text-sm text-ink-soft">
+            <table className="w-full text-start text-sm">
+              <thead className="border-b border-line text-xs text-ink-soft">
                 <tr>
                   <th scope="col" className="px-5 py-3 text-start font-normal">{t.patients.colName}</th>
                   <th scope="col" className="px-3 py-3 text-start font-normal">{t.patients.colAge}</th>
@@ -87,17 +87,17 @@ function Content() {
                 {rows.map(({ resource: p, freshness: f }) => {
                   const up = updatedMs(p);
                   return (
-                    <tr key={p.id} className="group relative hover:bg-tile/60">
+                    <tr key={p.id} className="group relative transition-colors hover:bg-hover">
                       <td className="px-5 py-3.5">
-                        <Link href={`/patient/?id=${encodeURIComponent(p.id)}`} className="font-bold after:absolute after:inset-0 group-hover:text-sign">
+                        <Link href={`/patient/?id=${encodeURIComponent(p.id)}`} className="font-semibold after:absolute after:inset-0 group-hover:text-sign">
                           {displayName(p)}
                         </Link>
                       </td>
                       <td className="whitespace-nowrap px-3 py-3.5 text-ink-soft">{[age(p.birthDate), sex(p.gender)].filter(Boolean).join(t.listSep)}</td>
                       <td className="hidden px-3 py-3.5 tabular-nums text-ink-soft md:table-cell">{p.birthDate ? fmt.date(p.birthDate) : ""}</td>
                       <td dir="ltr" className="hidden px-3 py-3.5 text-start tabular-nums text-ink-soft lg:table-cell">{maskNin(identifier(p, "urn:dz:nin"))}</td>
-                      <td className={`hidden px-3 py-3.5 lg:table-cell ${f.stale ? "font-bold text-amber-ink" : "text-ink-soft"}`}>{deptName(f.owner, lang)}</td>
-                      <td className="whitespace-nowrap px-5 py-3.5 text-end text-sm text-ink-soft">{up ? fmt.ago(up) : ""}</td>
+                      <td className={`hidden px-3 py-3.5 lg:table-cell ${f.stale ? "font-semibold text-amber-ink" : "text-ink-soft"}`}>{deptName(f.owner, lang)}</td>
+                      <td className="num whitespace-nowrap px-5 py-3.5 text-end text-xs text-ink-soft">{up ? fmt.ago(up) : ""}</td>
                     </tr>
                   );
                 })}

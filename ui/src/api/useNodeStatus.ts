@@ -42,9 +42,16 @@ export function useNodeStatus(intervalMs = 3000) {
     alive.current = true;
     refresh();
     const id = setInterval(refresh, intervalMs);
+    // the demo switched PC: forget the old one's state
+    const onNode = () => {
+      setStatus(null);
+      refresh();
+    };
+    window.addEventListener("nabd:node", onNode);
     return () => {
       alive.current = false;
       clearInterval(id);
+      window.removeEventListener("nabd:node", onNode);
     };
   }, [refresh, intervalMs]);
 

@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ApiError, Unreachable } from "@/api/client";
@@ -7,34 +8,36 @@ import type { Freshness, Order, Step } from "@/api/types";
 import type { LinkState } from "@/api/useNodeStatus";
 import { fill, useI18n } from "@/i18n";
 import { useFormat } from "@/i18n/format";
-import { orderKind, stepLabel } from "@/i18n/operations";
+import { orderKind, stepLabel, term } from "@/i18n/operations";
 import { deptName } from "@/i18n/places";
+import { IconCheck, IconClock, IconHistory } from "@/components/icons";
 
 const LAMP: Record<LinkState, string> = {
-  checking: "bg-white/30",
-  unreachable: "bg-transparent ring-2 ring-inset ring-white/70",
-  connected: "bg-lamp-ok shadow-[0_0_0_4px_rgb(63_191_127/0.22)]",
-  offline: "bg-lamp-warn shadow-[0_0_0_4px_rgb(224_165_38/0.25)]",
-  rebuilding: "bg-lamp-stop shadow-[0_0_0_4px_rgb(240_113_103/0.25)] lamp-busy",
+  checking: "bg-ink-faint/40",
+  unreachable: "bg-transparent ring-2 ring-inset ring-alert",
+  connected: "bg-lamp-ok shadow-[0_0_0_3px_color-mix(in_oklch,var(--color-lamp-ok)_22%,transparent)]",
+  offline: "bg-lamp-warn shadow-[0_0_0_3px_color-mix(in_oklch,var(--color-lamp-warn)_28%,transparent)]",
+  rebuilding: "bg-lamp-stop lamp-busy",
 };
 
 export function Lamp({ state, className = "" }: { state: LinkState; className?: string }) {
-  return <span aria-hidden className={`lamp inline-block size-3 shrink-0 rounded-full ${LAMP[state]} ${className}`} />;
+  return <span aria-hidden className={`lamp inline-block size-2.5 shrink-0 rounded-full ${LAMP[state]} ${className}`} />;
 }
 
-export function PageHeader({ title, intro, aside }: { title: string; intro?: string; aside?: ReactNode }) {
+export function PageHeader({ title, intro, aside, eyebrow }: { title: string; intro?: string; aside?: ReactNode; eyebrow?: ReactNode }) {
   return (
-    <div className="mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
-      <div className="max-w-[62ch]">
-        <h1 className="text-2xl font-bold leading-tight tracking-[-0.015em]">{title}</h1>
-        {intro && <p className="mt-2 text-lg text-ink-soft">{intro}</p>}
+    <header className="mb-7 flex flex-wrap items-end justify-between gap-x-8 gap-y-4 border-b border-line pb-5">
+      <div className="min-w-0 max-w-[64ch]">
+        {eyebrow && <p className="eyebrow mb-1.5">{eyebrow}</p>}
+        <h1 className="text-2xl font-semibold tracking-[-0.012em]">{title}</h1>
+        {intro && <p className="mt-1 text-base text-ink-soft">{intro}</p>}
       </div>
       {aside}
-    </div>
+    </header>
   );
 }
 
-/** A titled block. `sheet` puts the content on white paper; lists use row rules inside. */
+/** A titled block. `sheet` puts the content on a raised surface; lists use hairlines inside. */
 export function Section({
   title,
   count,
@@ -43,6 +46,7 @@ export function Section({
   sheet = true,
   action,
   id,
+  tone,
 }: {
   title: string;
   count?: number;
@@ -51,25 +55,36 @@ export function Section({
   sheet?: boolean;
   action?: ReactNode;
   id?: string;
+  tone?: "alert" | "warn";
 }) {
   const hid = id ? `${id}-title` : undefined;
+  const pill =
+    tone === "alert" && count ? "bg-alert text-white" : tone === "warn" && count ? "bg-amber-tint text-amber-ink" : "bg-line/70 text-ink-soft";
   return (
     <section aria-labelledby={hid} className="min-w-0">
-      <div className="mb-3 flex items-baseline justify-between gap-4">
-        <h2 id={hid} className="text-lg font-bold">
+      <div className="mb-2.5 flex min-h-7 items-center justify-between gap-4">
+        <h2 id={hid} className="flex items-center gap-2 text-sm font-semibold text-ink">
           {title}
-          {count !== undefined && <span className="ms-2 font-normal text-ink-soft tabular-nums">{count}</span>}
+          {count !== undefined && (
+            <span className={`num inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold ${pill}`}>{count}</span>
+          )}
         </h2>
         {action}
       </div>
-      {help && <p className="-mt-2 mb-3 max-w-[68ch] text-base text-ink-soft">{help}</p>}
-      {sheet ? <div className="rounded-lg border border-line bg-white">{children}</div> : children}
+      {help && <p className="-mt-1 mb-3 max-w-[68ch] text-sm text-ink-soft">{help}</p>}
+      {/* an empty list is a quiet dashed line, not a white box with nothing in it */}
+      {sheet && count !== 0 ? <div className="overflow-hidden rounded-lg bg-white shadow-panel">{children}</div> : children}
     </section>
   );
 }
 
-export function Empty({ children }: { children: ReactNode }) {
-  return <p className="px-5 py-6 text-base text-ink-soft">{children}</p>;
+export function Empty({ children, icon }: { children: ReactNode; icon?: ReactNode }) {
+  return (
+    <div className="flex items-start gap-2.5 rounded-lg border border-dashed border-rule/60 px-4 py-3 text-sm text-ink-soft">
+      {icon && <span className="mt-px text-ink-faint">{icon}</span>}
+      <p className="max-w-[64ch]">{children}</p>
+    </div>
+  );
 }
 
 /** Loading, refused or unreachable, in plain words. */
@@ -78,20 +93,68 @@ export function LoadState({ error, loading, onRetry }: { error: unknown; loading
   if (error) {
     const forbidden = error instanceof ApiError && error.status === 403;
     return (
-      <div role="alert" className="rounded-lg border-s-4 border-alert bg-white px-5 py-4 text-base">
+      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-alert-tint px-4 py-3 text-sm">
         <p className="text-alert">
           {forbidden ? t.common.forbidden : error instanceof Unreachable ? t.common.loadError : error instanceof ApiError ? error.detail : t.common.loadError}
         </p>
         {onRetry && !forbidden && (
-          <button type="button" onClick={onRetry} className="mt-3 h-10 rounded-md border-2 border-sign px-4 font-bold text-sign hover:bg-sign hover:text-white">
-            {t.common.retry}
-          </button>
+          <Button variant="secondary" onClick={onRetry}>{t.common.retry}</Button>
         )}
       </div>
     );
   }
-  if (loading) return <p className="py-6 text-base text-ink-soft">{t.common.loading}</p>;
+  if (loading) return <Skeleton />;
   return null;
+}
+
+export function Skeleton({ rows = 3 }: { rows?: number }) {
+  return (
+    <div aria-busy className="overflow-hidden rounded-lg bg-white shadow-panel">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="flex items-center gap-4 border-b border-line px-4 py-4 last:border-0">
+          <span className="h-3 w-40 animate-pulse rounded bg-line" />
+          <span className="h-3 w-24 animate-pulse rounded bg-line/70" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function Button({
+  children,
+  variant = "primary",
+  size = "md",
+  className = "",
+  ...rest
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "quiet" | "danger"; size?: "sm" | "md" }) {
+  const v = {
+    primary: "bg-sign text-white hover:bg-sign-deep shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]",
+    secondary: "bg-white text-ink shadow-panel hover:bg-hover",
+    quiet: "text-ink-soft hover:bg-hover hover:text-ink",
+    danger: "bg-alert text-white hover:brightness-95",
+  }[variant];
+  const sz = size === "sm" ? "h-8 px-2.5 text-sm" : "h-9 px-3.5 text-sm";
+  return (
+    <button
+      type="button"
+      {...rest}
+      className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-medium transition-[background-color,transform] duration-150 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 ${sz} ${v} ${className}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** A small status label. Colour always means the same thing (see globals.css). */
+export function Tag({ tone = "neutral", children, className = "" }: { tone?: "neutral" | "ok" | "warn" | "alert" | "brand"; children: ReactNode; className?: string }) {
+  const c = {
+    neutral: "bg-line/60 text-ink-soft",
+    ok: "bg-sign-tint text-sign",
+    warn: "bg-amber-tint text-amber-ink",
+    alert: "bg-alert-tint text-alert",
+    brand: "bg-sign text-white",
+  }[tone];
+  return <span className={`inline-flex h-5 items-center gap-1 whitespace-nowrap rounded px-1.5 text-xs font-semibold ${c} ${className}`}>{children}</span>;
 }
 
 /**
@@ -109,11 +172,12 @@ export function Provenance({ f, onHistory }: { f: Freshness; onHistory?: () => v
       ? fill(t.prov.never, { dept })
       : fill(f.stale ? t.prov.stale : t.prov.copy, { dept, t: f.stale ? fmt.duration(age) : fmt.ago(Date.now() - age * 1000) });
   return (
-    <span className={`inline-flex flex-wrap items-center gap-x-2 text-sm ${f.stale ? "font-bold text-amber-ink" : "text-ink-soft"}`}>
-      {f.stale && <span aria-hidden className="inline-block size-2 rounded-full bg-lamp-warn" />}
+    <span className={`inline-flex flex-wrap items-center gap-x-2 text-xs ${f.stale ? "font-semibold text-amber-ink" : "text-ink-soft"}`}>
+      <span aria-hidden className={`inline-block size-1.5 rounded-full ${f.stale ? "bg-lamp-warn" : f.authoritative ? "bg-sign" : "bg-ink-faint"}`} />
       <span>{text}</span>
       {onHistory && (
-        <button type="button" onClick={onHistory} className="rounded px-1 font-bold text-sign underline decoration-sign/30 underline-offset-2 hover:decoration-sign">
+        <button type="button" onClick={onHistory} className="inline-flex items-center gap-1 rounded px-1 font-medium text-sign hover:bg-sign-tint">
+          <IconHistory size={14} />
           {t.prov.history}
         </button>
       )}
@@ -121,24 +185,22 @@ export function Provenance({ f, onHistory }: { f: Freshness; onHistory?: () => v
   );
 }
 
-/** The steps of an order, in order. Done steps are filled; the next one is outlined. */
+/** The steps of an order, in order. Done steps are filled; the next one is amber; a refusal is red. */
 export function OrderTrack({ steps }: { steps: Step[] }) {
   const { lang, t } = useI18n();
   const nextIdx = steps.findIndex((s) => !s.done);
   return (
-    <ol className="flex gap-1.5" aria-label={t.file.orders}>
+    <ol className="flex gap-1" aria-label={t.file.orders}>
       {steps.map((s, i) => {
         const refused = s.decision === "deny";
         const isNext = i === nextIdx;
         return (
-          <li key={i} className="min-w-0 flex-1">
+          <li key={i} className="min-w-0 flex-1" title={stepLabel(s.step, lang)}>
             <span
               aria-hidden
-              className={`block h-1.5 rounded-full ${
-                refused ? "bg-alert" : s.done ? "bg-sign" : isNext ? "bg-lamp-warn" : "bg-line"
-              }`}
+              className={`block h-1 rounded-full ${refused ? "bg-alert" : s.done ? "bg-sign" : isNext ? "bg-lamp-warn" : "bg-line"}`}
             />
-            <span className={`mt-1.5 block truncate text-sm ${s.done ? "text-ink" : isNext ? "font-bold text-ink" : "text-ink-soft"}`}>
+            <span className={`mt-1 block truncate text-xs ${refused ? "font-semibold text-alert" : s.done ? "text-ink-soft" : isNext ? "font-semibold text-ink" : "text-ink-faint"}`}>
               <span className="sr-only">{s.done ? "✓ " : isNext ? "→ " : ""}</span>
               {stepLabel(s.step, lang)}
             </span>
@@ -167,39 +229,47 @@ export function OrderRow({
     perspective === "performer"
       ? fill(t.work.orderedBy, { dept: deptName(o.order.ordered_by, lang) })
       : fill(t.work.performedBy, { dept: deptName(o.performed_by, lang) });
+  const refused = o.progress.some((s) => s.decision === "deny");
+  const marker = o.done ? "bg-sign" : o.overdue || refused ? "bg-alert" : o.due_by ? "bg-lamp-warn" : "bg-line";
+  const isPatient = o.order.ref === `Patient/${o.order.patient}`;
+  const href = o.order.patient ? `/patient/?id=${encodeURIComponent(o.order.patient)}` : null;
   return (
-    <div className="grid gap-x-8 gap-y-3 px-5 py-4 md:grid-cols-[minmax(0,1fr)_minmax(12rem,19rem)]">
+    <div className="arrive relative grid gap-x-8 gap-y-2.5 py-3.5 pe-4 ps-5 transition-colors hover:bg-hover/60 md:grid-cols-[minmax(0,1fr)_minmax(13rem,20rem)]">
+      <span aria-hidden className={`absolute inset-y-3 start-0 w-[3px] rounded-e ${marker}`} />
       <div className="min-w-0">
-        <p className="text-sm text-ink-soft">{orderKind(o.order.type, lang)}</p>
-        {o.order.ref === `Patient/${o.order.patient}` ? (
-          <Link href={`/patient/?id=${encodeURIComponent(o.order.patient!)}`} className="text-lg font-bold leading-snug underline decoration-line underline-offset-4 hover:decoration-sign">
-            {patientName ?? o.order.what}
-          </Link>
-        ) : (
-          <p className="text-lg font-bold leading-snug">{o.order.what ?? "—"}</p>
-        )}
-        <p className="mt-0.5 flex flex-wrap gap-x-3 text-base text-ink-soft">
-          {patientName && o.order.patient && o.order.ref !== `Patient/${o.order.patient}` && (
-            <Link href={`/patient/?id=${encodeURIComponent(o.order.patient)}`} className="font-bold text-ink underline decoration-line underline-offset-4 hover:decoration-sign">
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-soft">
+          <span className="font-semibold uppercase tracking-[0.04em] text-ink-soft rtl:normal-case rtl:tracking-normal">{orderKind(o.order.type, lang)}</span>
+          <span aria-hidden>·</span>
+          <span>{who}</span>
+          {ordered ? <span className="num">· {fmt.ago(ordered)}</span> : null}
+        </p>
+        <p className="mt-0.5 truncate text-base font-semibold leading-snug">
+          {isPatient && href ? (
+            <Link href={href} className="hover:text-sign hover:underline hover:underline-offset-4">{patientName ?? term(o.order.what, lang)}</Link>
+          ) : (
+            term(o.order.what, lang) || "—"
+          )}
+        </p>
+        <div className="mt-1 flex flex-wrap items-center gap-2">
+          {patientName && href && !isPatient && (
+            <Link href={href} className="text-sm font-medium text-ink underline decoration-line underline-offset-4 hover:decoration-sign">
               {patientName}
             </Link>
           )}
-          <span>
-            {who}
-            {ordered ? `${t.listSep}${fmt.ago(ordered)}` : ""}
-          </span>
-        </p>
-        {o.due_by && !o.done && (
-          <p className={`mt-2 inline-block rounded px-2 py-0.5 text-sm font-bold ${o.overdue ? "bg-alert text-white" : "bg-[#fbf1dc] text-amber-ink"}`}>
-            {fill(o.overdue ? t.work.overdue : t.work.dueBy, { date: fmt.dateTime(o.due_by * 1000) })}
-          </p>
-        )}
+          {o.due_by && !o.done && (
+            <Tag tone={o.overdue ? "alert" : "warn"}>
+              <IconClock size={12} />
+              {fill(o.overdue ? t.work.overdue : t.work.dueBy, { date: fmt.dateTime(o.due_by * 1000) })}
+            </Tag>
+          )}
+          {refused && <Tag tone="alert">{stepLabel("consent signed", lang)} ✕</Tag>}
+        </div>
       </div>
       <div className="self-center">
         <OrderTrack steps={o.progress} />
-        <p className="mt-2 text-sm">
+        <p className="mt-1.5 text-xs">
           {o.done ? (
-            <span className="font-bold text-sign">✓ {t.work.done}</span>
+            <span className="inline-flex items-center gap-1 font-semibold text-sign"><IconCheck size={13} /> {t.work.done}</span>
           ) : (
             o.next_step && <span className="text-ink-soft">{fill(t.work.next, { step: stepLabel(o.next_step, lang) })}</span>
           )}

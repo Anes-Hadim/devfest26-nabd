@@ -109,3 +109,33 @@ export const opLabel = (t: string, lang: "fr" | "ar") => OPERATIONS[t]?.[lang] ?
 export const stepLabel = (s: string, lang: "fr" | "ar") => STEPS[s]?.[lang] ?? s;
 export const orderKind = (t: string, lang: "fr" | "ar") => ORDER_KINDS[t]?.[lang] ?? t;
 export const typeLabel = (t: string, lang: "fr" | "ar") => RESOURCE_TYPES[t]?.[lang] ?? t;
+
+// Clinical terms the demo and the action panel write in English (the coded
+// text stays in the record as entered; only the display is translated).
+export const CLINICAL: Record<string, L> = {
+  "Heart rate": { fr: "Fréquence cardiaque", ar: "نبض القلب" },
+  "Systolic blood pressure": { fr: "Tension systolique", ar: "الضغط الانقباضي" },
+  "Diastolic blood pressure": { fr: "Tension diastolique", ar: "الضغط الانبساطي" },
+  "Body temperature": { fr: "Température", ar: "درجة الحرارة" },
+  "Oxygen saturation": { fr: "Saturation SpO₂", ar: "تشبع الأكسجين" },
+  "Respiratory rate": { fr: "Fréquence respiratoire", ar: "معدل التنفس" },
+  "Capillary glucose": { fr: "Glycémie capillaire", ar: "سكر الدم الشعيري" },
+  "Triage level": { fr: "Niveau de tri", ar: "مستوى الفرز" },
+  "Troponin I (hs)": { fr: "Troponine I (us)", ar: "التروبونين I" },
+  "Complete blood count": { fr: "Numération formule sanguine", ar: "تعداد الدم الكامل" },
+  "Ionogram": { fr: "Ionogramme", ar: "الشوارد" },
+  "Creatinine": { fr: "Créatinine", ar: "الكرياتينين" },
+  "Blood glucose": { fr: "Glycémie", ar: "سكر الدم" },
+  "Blood group and Rh": { fr: "Groupe sanguin et Rhésus", ar: "فصيلة الدم والريزوس" },
+  "Prothrombin time": { fr: "Taux de prothrombine", ar: "زمن البروثرومبين" },
+  "Chest X-ray": { fr: "Radiographie thoracique", ar: "أشعة الصدر" },
+  "Abdominal ultrasound": { fr: "Échographie abdominale", ar: "إيكوغرافيا البطن" },
+  "Obstetric ultrasound": { fr: "Échographie obstétricale", ar: "إيكوغرافيا الحمل" },
+  "Brain CT": { fr: "Scanner cérébral", ar: "سكانير الدماغ" },
+  "Echocardiography": { fr: "Échocardiographie", ar: "إيكوغرافيا القلب" },
+  "Venous blood": { fr: "Sang veineux", ar: "دم وريدي" },
+  "Arterial blood": { fr: "Sang artériel", ar: "دم شرياني" },
+  "Urine": { fr: "Urines", ar: "بول" },
+  "Capillary blood": { fr: "Sang capillaire", ar: "دم شعيري" },
+};
+export const term = (text: string | null | undefined, lang: "fr" | "ar") => (text ? CLINICAL[text]?.[lang] ?? text : "");

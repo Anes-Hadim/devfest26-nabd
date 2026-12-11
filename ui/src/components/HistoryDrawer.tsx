@@ -53,49 +53,49 @@ export default function HistoryDrawer({ type, id, title, onClose }: { type: stri
   const items = h.data?.items ?? [];
   return (
     <div className="fixed inset-0 z-40">
-      <div className="absolute inset-0 bg-ink/40" onClick={onClose} aria-hidden />
+      <div className="scrim absolute inset-0 bg-ink/25" onClick={onClose} aria-hidden />
       <aside
         role="dialog"
         aria-modal="true"
         aria-labelledby="history-title"
-        className="drawer absolute inset-y-0 end-0 flex w-full max-w-[30rem] flex-col bg-tile shadow-[0_0_0_1px_var(--color-line)]"
+        className="drawer absolute inset-y-0 end-0 flex w-full max-w-[30rem] flex-col bg-white shadow-float"
       >
-        <div className="flex items-start justify-between gap-4 border-b border-line bg-white px-6 py-5">
+        <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
           <div className="min-w-0">
-            <p className="text-sm text-ink-soft">{typeLabel(type, lang)}</p>
-            <h2 id="history-title" className="truncate text-xl font-bold">{title}</h2>
-            <p className="mt-1 text-base text-ink-soft">{t.history.intro}</p>
+            <p className="eyebrow">{typeLabel(type, lang)}</p>
+            <h2 id="history-title" className="truncate text-lg font-semibold">{title}</h2>
+            <p className="mt-0.5 text-sm text-ink-soft">{t.history.intro}</p>
           </div>
-          <button ref={closeRef} type="button" onClick={onClose} className="h-10 shrink-0 rounded-md border-2 border-rule px-3 font-bold hover:border-sign hover:text-sign">
+          <button ref={closeRef} type="button" onClick={onClose} className="h-8 shrink-0 rounded-md px-2.5 text-sm font-medium text-ink-soft hover:bg-hover hover:text-ink">
             {t.common.close}
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-6 py-5">
+        <div className="flex-1 overflow-y-auto px-5 py-5">
           <LoadState error={h.error} loading={h.loading && !h.data} onRetry={h.reload} />
           {h.data && items.length === 0 && <p className="text-ink-soft">{t.history.empty}</p>}
-          <ol className="relative border-s-2 border-line ps-6">
+          <ol className="relative border-s border-line ps-5">
             {[...items].reverse().map((ev, i) => {
               const n = items.length - i;
               const ms = hlcMs(ev.hlc);
               const fields = Object.keys(ev.resource ?? {}).filter((k) => !SKIP.has(k)).map((k) => FIELDS[k]?.[lang] ?? k);
               return (
                 <li key={ev.event_id} className="relative pb-6 last:pb-0">
-                  <span aria-hidden className={`absolute -start-[1.95rem] top-1 size-3.5 rounded-full border-2 border-tile ${i === 0 ? "bg-sign" : "bg-rule"}`} />
-                  <p className="text-sm text-ink-soft">
+                  <span aria-hidden className={`absolute -start-[1.6rem] top-1.5 size-2.5 rounded-full ring-4 ring-white ${i === 0 ? "bg-sign" : "bg-rule"}`} />
+                  <p className="num text-xs text-ink-soft">
                     {fill(t.history.version, { n })}
                     {ms ? `${t.listSep}${fmt.dateTime(ms)}` : ""}
                   </p>
-                  <p className="text-base font-bold">{opLabel(ev.type, lang)}</p>
-                  <p className="text-base">
+                  <p className="text-sm font-semibold">{opLabel(ev.type, lang)}</p>
+                  <p className="text-sm">
                     {t.roles[ev.author.role] ?? ev.author.role}{" "}
-                    <span className="text-ink-soft">({ev.author.user_id})</span>
+                    <span className="text-xs text-ink-faint">({ev.author.user_id})</span>
                   </p>
-                  <p className="text-sm text-ink-soft">{fill(t.history.from, { dept: deptName(ev.origin.department, lang) })}</p>
+                  <p className="text-xs text-ink-soft">{fill(t.history.from, { dept: deptName(ev.origin.department, lang) })}</p>
                   {n > 1 && fields.length > 0 && (
                     <p className="mt-1 text-sm">{fill(t.history.changed, { fields: fields.join(t.listSep) })}</p>
                   )}
                   {n === 1 && <p className="mt-1 text-sm">{t.history.created}</p>}
-                  {!ev._applied && <p className="mt-1 text-sm font-bold text-amber-ink">{t.history.notApplied}</p>}
+                  {!ev._applied && <p className="mt-1 text-sm font-semibold text-amber-ink">{t.history.notApplied}</p>}
                 </li>
               );
             })}
