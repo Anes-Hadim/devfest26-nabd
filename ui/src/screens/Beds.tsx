@@ -12,21 +12,28 @@ import AppShell from "@/components/AppShell";
 import { Empty, LoadState, PageHeader, Section } from "@/components/ui";
 import { fill, useI18n } from "@/i18n";
 import { useFormat } from "@/i18n/format";
-import { deptName } from "@/i18n/places";
+import { deptName, poolName } from "@/i18n/places";
 
 function UnitBoard({ pool, here, name }: { pool: Pool; here: string | undefined; name: (id: string) => string | null }) {
   const { t, lang } = useI18n();
   const units = Object.entries(pool.units);
   const free = units.filter(([, u]) => u.state === "free").length;
+  const pct = units.length ? Math.round(((units.length - free) / units.length) * 100) : 0;
   return (
-    <Section
-      id={pool.pool_id}
-      title={pool.label ?? pool.pool_id}
-      sheet={false}
-      action={<p className="text-base text-ink-soft">{fill(t.beds.unitsFree, { free, total: units.length })}</p>}
-    >
-      <p className="-mt-2 mb-3 text-sm text-ink-soft">{fill(t.beds.ownedBy, { dept: deptName(pool.owner, lang) })}</p>
-      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">
+    <section aria-labelledby={`${pool.pool_id}-t`} className="min-w-0">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+        <div>
+          <h2 id={`${pool.pool_id}-t`} className="text-base font-semibold">{poolName(pool.pool_id, pool.label, lang)}</h2>
+          <p className="text-xs text-ink-soft">{fill(t.beds.ownedBy, { dept: deptName(pool.owner, lang) })}</p>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="h-1.5 w-28 overflow-hidden rounded-full bg-line" aria-hidden>
+            <span className={`block h-full rounded-full ${pct >= 90 ? "bg-alert" : pct >= 70 ? "bg-lamp-warn" : "bg-sign"}`} style={{ width: `${pct}%` }} />
+          </span>
+          <p className="num text-sm text-ink-soft">{fill(t.beds.unitsFree, { free, total: units.length })}</p>
+        </div>
+      </div>
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6 2xl:grid-cols-8">
         {units.map(([unit, u]) => {
           const occupied = u.state === "occupied";
           const lent = u.holder && u.holder !== pool.owner;
@@ -35,29 +42,33 @@ function UnitBoard({ pool, here, name }: { pool: Pool; here: string | undefined;
           return (
             <li
               key={unit}
-              className={`flex min-h-[6.5rem] flex-col rounded-md border-2 px-3.5 py-3 ${
-                occupied ? "border-sign/25 bg-[#e6f0eb]" : lent ? "border-dashed border-rule/60 bg-white" : "border-line bg-white"
+              className={`relative flex min-h-[5.25rem] flex-col rounded-md px-3 py-2.5 transition-colors ${
+                occupied ? "bg-sign text-white" : lent ? "border border-dashed border-rule bg-white/60" : "bg-white shadow-panel"
               }`}
             >
-              <span className="flex items-baseline justify-between gap-2">
-                <span className="text-base font-bold">{unit}</span>
-                {mine && <span aria-hidden className="inline-block size-2 rounded-full bg-sign" />}
+              <span className="flex items-center justify-between gap-2">
+                <span className="num text-sm font-semibold">{unit}</span>
+                {mine && (
+                  <span title={t.beds.controlledHere} className={`text-[0.625rem] font-semibold uppercase tracking-wide ${occupied ? "text-white/75" : "text-sign"}`}>
+                    {t.beds.here}
+                  </span>
+                )}
               </span>
-              <span className={`mt-auto text-sm ${occupied ? "font-bold text-ink" : "text-ink-soft"}`}>
+              <span className={`mt-auto truncate text-xs ${occupied ? "font-medium" : "text-ink-soft"}`}>
                 {occupied ? (
                   u.patient ? (
-                    <Link href={`/patient/?id=${encodeURIComponent(u.patient)}`} className="underline decoration-sign/30 underline-offset-4 hover:decoration-sign">
+                    <Link href={`/patient/?id=${encodeURIComponent(u.patient)}`} className="underline decoration-white/40 underline-offset-2 hover:decoration-white">
                       {pname ?? t.beds.occupied}
                     </Link>
                   ) : t.beds.occupied
                 ) : t.beds.free}
               </span>
-              {lent && <span className="text-sm text-ink-soft">{fill(t.beds.reservedFor, { dept: deptName(u.holder!, lang) })}</span>}
+              {lent && <span className={`truncate text-[0.6875rem] ${occupied ? "text-white/80" : "text-ink-soft"}`}>{fill(t.beds.reservedFor, { dept: deptName(u.holder!, lang) })}</span>}
             </li>
           );
         })}
       </ul>
-    </Section>
+    </section>
   );
 }
 
@@ -71,17 +82,17 @@ function StockTable({ pools, grants }: { pools: Pool[]; grants: Grant[] }) {
           const reserved = grants.filter((g) => g.pool_id === p.pool_id && g.status === "active").reduce((n, g) => n + g.remaining, 0);
           const total = p.quantity + reserved || 1;
           return (
-            <li key={p.pool_id} className="grid gap-x-8 gap-y-2 px-5 py-4 md:grid-cols-[minmax(0,1fr)_minmax(16rem,24rem)]">
+            <li key={p.pool_id} className="grid gap-x-8 gap-y-2 px-4 py-3.5 md:grid-cols-[minmax(0,1fr)_minmax(16rem,24rem)]">
               <div>
-                <p className="text-base font-bold">{p.label ?? p.pool_id}</p>
-                <p className="text-sm text-ink-soft">{fill(t.beds.ownedBy, { dept: deptName(p.owner, lang) })}</p>
+                <p className="text-sm font-semibold">{poolName(p.pool_id, p.label, lang)}</p>
+                <p className="text-xs text-ink-soft">{fill(t.beds.ownedBy, { dept: deptName(p.owner, lang) })}</p>
               </div>
               <div className="self-center">
-                <div className="flex h-2.5 overflow-hidden rounded-full bg-line" aria-hidden>
+                <div className="flex h-1.5 overflow-hidden rounded-full bg-line" aria-hidden>
                   <span className="bg-sign" style={{ width: `${(p.quantity / total) * 100}%` }} />
                   <span className="bg-lamp-warn" style={{ width: `${(reserved / total) * 100}%` }} />
                 </div>
-                <p className="mt-1.5 flex flex-wrap justify-between gap-x-4 text-sm">
+                <p className="num mt-1.5 flex flex-wrap justify-between gap-x-4 text-xs text-ink-soft">
                   <span><span className="me-1.5 inline-block size-2 rounded-full bg-sign" aria-hidden />{t.beds.inStore} <b className="tabular-nums">{fmt.num(p.quantity)}</b></span>
                   <span><span className="me-1.5 inline-block size-2 rounded-full bg-lamp-warn" aria-hidden />{t.beds.reserved} <b className="tabular-nums">{fmt.num(reserved)}</b></span>
                 </p>
@@ -108,17 +119,17 @@ function Content() {
   const grants = esc.data?.grants ?? [];
   const units = pools.filter((p) => p.kind === "units");
   const counts = pools.filter((p) => p.kind === "count");
-  const label = (id: string) => pools.find((p) => p.pool_id === id)?.label ?? id;
+  const label = (id: string) => poolName(id, pools.find((p) => p.pool_id === id)?.label, lang);
 
   return (
     <>
       <PageHeader title={t.beds.title} intro={t.beds.intro} />
-      {!allowed && <p className="rounded-lg bg-white px-5 py-4 text-lg">{t.beds.forbidden}</p>}
+      {!allowed && <p className="rounded-lg border border-dashed border-rule/60 px-4 py-3 text-sm">{t.beds.forbidden}</p>}
       {allowed && !esc.data && <LoadState error={esc.error} loading={esc.loading} onRetry={esc.reload} />}
-      {esc.data && pools.length === 0 && <p className="rounded-lg bg-white px-5 py-4 text-lg text-ink-soft">{t.beds.empty}</p>}
+      {esc.data && pools.length === 0 && <p className="rounded-lg border border-dashed border-rule/60 px-4 py-3 text-sm text-ink-soft">{t.beds.empty}</p>}
 
       {esc.data && pools.length > 0 && (
-        <div className="flex flex-col gap-12">
+        <div className="flex flex-col gap-10">
           {units.map((p) => <UnitBoard key={p.pool_id} pool={p} here={here} name={name} />)}
 
           <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_24rem]">
@@ -129,13 +140,13 @@ function Content() {
               ) : (
                 <ul className="divide-y divide-line">
                   {grants.map((g) => (
-                    <li key={g.grant_id} className="px-5 py-3.5 text-base">
+                    <li key={g.grant_id} className="px-4 py-3 text-sm">
                       <p>
                         {g.units?.length
                           ? fill(t.beds.grantUnits, { granter: deptName(g.granter, lang), holder: deptName(g.holder, lang), units: g.units.join(t.listSep) })
                           : fill(t.beds.grantQty, { granter: deptName(g.granter, lang), holder: deptName(g.holder, lang), n: g.remaining })}
                       </p>
-                      <p className="text-sm text-ink-soft">
+                      <p className="text-xs text-ink-soft">
                         {label(g.pool_id)}, {fill(t.beds.remaining, { n: g.remaining })}
                       </p>
                     </li>

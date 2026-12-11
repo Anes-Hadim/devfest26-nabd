@@ -1,130 +1,217 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { peerReachable, useNodeStatus } from "@/api/useNodeStatus";
 import { useAuth } from "@/auth/AuthContext";
-import LanguageSwitch from "@/components/LanguageSwitch";
-import { useI18n } from "@/i18n";
-import { deptName, hospitalName } from "@/i18n/places";
+import ActionPanel from "@/components/ActionPanel";
+import { IconBed, IconGlobe, IconLog, IconLogout, IconNetwork, IconPatients, IconPlus, IconTodo } from "@/components/icons";
 import { Lamp } from "@/components/ui";
+import { fill, useI18n } from "@/i18n";
+import { deptName, hospitalName } from "@/i18n/places";
 
 const NAV = [
-  { href: "/home/", key: "worklist" },
-  { href: "/patients/", key: "patients" },
-  { href: "/beds/", key: "beds" },
-  { href: "/poste/", key: "poste" },
-  { href: "/audit/", key: "audit" },
+  { href: "/home/", key: "worklist", icon: IconTodo },
+  { href: "/patients/", key: "patients", icon: IconPatients },
+  { href: "/beds/", key: "beds", icon: IconBed },
+  { href: "/poste/", key: "poste", icon: IconNetwork },
+  { href: "/audit/", key: "audit", icon: IconLog },
 ] as const;
 
 /**
- * Every signed-in page: the green rail keeps the department sign in view
- * (which PC this is, and whether it is connected), with the navigation and
- * the signed-in person. Pages without a session go back to the login page.
+ * Every signed-in page. A light rail on the start side: the department sign
+ * (which PC this is, in French and Arabic), the one primary action, the
+ * navigation, and the live state of this PC's link. When the PC is cut off
+ * or rebuilding, a full-width band says so above every page.
  */
 export default function AppShell({ children }: { children: ReactNode }) {
-  const { t, lang } = useI18n();
+  const { t, lang, toggle } = useI18n();
   const { user, ready, signOut } = useAuth();
   const router = useRouter();
   const path = usePathname();
   const { status, state } = useNodeStatus(4000);
+  const [acting, setActing] = useState(false);
 
   useEffect(() => {
     if (ready && !user) router.replace("/login");
   }, [ready, user, router]);
 
-  if (!user) return <p className="p-10 text-lg text-ink-soft">{t.home.loading}</p>;
+  // "N" opens the action panel from anywhere, as on a desk PC.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (e.key.toLowerCase() === "n" && !e.metaKey && !e.ctrlKey && !e.altKey && tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") {
+        e.preventDefault();
+        setActing(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
-  const someDown = state === "connected" && !!status?.peers.some((p) => !peerReachable(p));
+  if (!user) return <p className="p-10 text-base text-ink-soft">{t.home.loading}</p>;
+
+  const peersDown = status?.peers.filter((p) => !peerReachable(p)) ?? [];
+  const someDown = state === "connected" && peersDown.length > 0;
   const headline = state === "connected" ? (someDown ? t.status.connectedSome : t.status.connected) : t.status[state];
   const active = (href: string) => path === href || path === href.replace(/\/$/, "") || (href === "/patients/" && path.startsWith("/patient"));
   const logout = () => {
     signOut();
     router.replace("/login");
   };
+  const person = user.name.replace(/\s*\(.*\)$/, "");
+  const initials = person.replace(/^(Dr|Pr|Mme|M\.)\s+/i, "").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
-  const nav = (
-    <ul className="flex gap-1 lg:flex-col">
-      {NAV.map((n) => {
-        const on = active(n.href);
-        return (
-          <li key={n.key} className="shrink-0">
-            <Link
-              href={n.href}
-              aria-current={on ? "page" : undefined}
-              className={`flex h-11 items-center rounded-md px-3 text-base lg:px-4 ${
-                on ? "bg-white font-bold text-sign" : "text-white/90 hover:bg-white/10 hover:text-white"
-              }`}
-            >
-              {t.nav[n.key]}
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
-  );
+  const band =
+    state === "offline"
+      ? { tone: "bg-amber-tint text-amber-ink", title: t.status.offline, help: t.status.offlineHelp }
+      : state === "rebuilding"
+        ? {
+            tone: "bg-alert-tint text-alert",
+            title: t.status.rebuilding,
+            help: status?.waiting_for?.length
+              ? fill(t.status.waitingFor, { list: status.waiting_for.map((d) => deptName(d, lang)).join(t.listSep) })
+              : t.status.rebuildingHelp,
+          }
+        : state === "unreachable"
+          ? { tone: "bg-alert-tint text-alert", title: t.status.unreachable, help: t.status.unreachableHelp }
+          : null;
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
       <a href="#main" className="sr-only z-50 rounded bg-white px-3 py-2 text-sign focus:not-sr-only focus:fixed focus:start-3 focus:top-3">
         {t.nav.skip}
       </a>
 
-      <header className="on-sign bg-sign text-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:overflow-y-auto">
-        <div className="flex items-start justify-between gap-4 px-5 pt-5 lg:block lg:px-6 lg:pt-7">
-          <div>
-            <p className="text-base font-bold">
-              <span lang="fr" dir="ltr">Nabd</span>{" "}
-              <span lang="ar" dir="rtl" className="font-arabic font-normal text-white/80">نبض</span>
+      <aside className="border-line bg-tile lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:border-e">
+        {/* brand + department sign */}
+        <div className="flex items-start justify-between gap-3 px-4 pt-4 lg:block lg:px-5 lg:pt-5">
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 text-sm font-semibold">
+              <span aria-hidden className="grid size-6 place-items-center rounded-md bg-sign text-white">
+                <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 10.5h3.5l2-5 3 9 2-6 1.2 2H18" /></svg>
+              </span>
+              <span lang="fr" dir="ltr">Nabd</span>
+              <span lang="ar" dir="rtl" className="font-arabic font-normal text-ink-soft">نبض</span>
             </p>
-            {status && <p className="text-sm text-white/75">{hospitalName(status.hospital, lang)}</p>}
+            {status && (
+              <div className="mt-4 hidden lg:block">
+                <p className="eyebrow">{hospitalName(status.hospital, lang)}</p>
+                <p lang="fr" dir="ltr" className={`mt-1 text-lg font-semibold leading-tight tracking-[-0.01em] ${lang === "ar" ? "text-right" : ""}`}>
+                  {deptName(status.department, "fr")}
+                </p>
+                <p lang="ar" dir="rtl" className={`font-arabic text-base text-ink-soft ${lang === "ar" ? "" : "text-left"}`}>
+                  {deptName(status.department, "ar")}
+                </p>
+              </div>
+            )}
           </div>
-          <div className="flex items-center gap-2 lg:hidden">
-            <LanguageSwitch onSign />
-            <button type="button" onClick={logout} className="h-10 rounded-md px-3 text-base font-bold text-white hover:bg-white/10">
-              {t.home.logout}
+          <div className="flex items-center gap-1 lg:hidden">
+            <button type="button" onClick={toggle} lang={lang === "fr" ? "ar" : "fr"} className="h-9 rounded-md px-2.5 text-sm font-medium hover:bg-hover">
+              {t.switchTo}
+            </button>
+            <button type="button" onClick={logout} aria-label={t.home.logout} className="grid size-9 place-items-center rounded-md text-ink-soft hover:bg-hover">
+              <IconLogout />
             </button>
           </div>
         </div>
 
-        {/* the department sign, small */}
-        <div className="px-5 pt-4 lg:px-6 lg:pt-8">
-          {status && (
-            <>
-              <p lang="fr" dir="ltr" className={`${lang === "ar" ? "text-right" : "text-left"} text-xl font-bold leading-tight tracking-[-0.01em]`}>
-                {deptName(status.department, "fr")}
-              </p>
-              <p lang="ar" dir="rtl" className={`${lang === "ar" ? "text-right" : "text-left"} font-arabic text-lg leading-relaxed text-white/90`}>
-                {deptName(status.department, "ar")}
-              </p>
-            </>
-          )}
-          <p className="mt-3 flex items-start gap-2.5 text-sm font-bold leading-snug" aria-live="polite">
-            <Lamp state={state} className="mt-[0.3em]" />
-            <span>{headline}</span>
+        {status && (
+          <p className="px-4 pt-1 text-sm font-semibold lg:hidden">
+            {deptName(status.department, lang)} <span className="font-normal text-ink-soft">· {hospitalName(status.hospital, lang)}</span>
           </p>
+        )}
+
+        <div className="px-4 pt-4 lg:px-3 lg:pt-5">
+          <button
+            type="button"
+            onClick={() => setActing(true)}
+            className="group flex h-10 w-full items-center gap-2 rounded-md bg-sign px-3 text-sm font-medium text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] transition-[background-color,transform] duration-150 hover:bg-sign-deep active:scale-[0.98]"
+          >
+            <IconPlus size={18} />
+            <span className="flex-1 text-start">{t.ui.newAction}</span>
+            <kbd className="hidden rounded border border-white/25 px-1.5 font-sans text-xs text-white/80 lg:inline">N</kbd>
+          </button>
         </div>
 
-        <nav aria-label={t.nav.main} className="overflow-x-auto px-3 py-4 lg:mt-6 lg:px-3 lg:py-0">
-          {nav}
+        <nav aria-label={t.nav.main} className="overflow-x-auto px-4 py-3 lg:px-3 lg:pt-4">
+          <ul className="flex gap-1 lg:flex-col lg:gap-0.5">
+            {NAV.map((n) => {
+              const on = active(n.href);
+              const Icon = n.icon;
+              return (
+                <li key={n.key} className="shrink-0">
+                  <Link
+                    href={n.href}
+                    aria-current={on ? "page" : undefined}
+                    className={`flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors ${
+                      on ? "bg-white font-semibold text-sign shadow-panel" : "text-ink-soft hover:bg-hover hover:text-ink"
+                    }`}
+                  >
+                    <Icon size={18} className={on ? "text-sign" : "text-ink-faint"} />
+                    {t.nav[n.key]}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         </nav>
 
-        <div className="hidden border-t border-white/20 px-6 py-5 lg:mt-auto lg:block">
-          <p className="text-base font-bold leading-tight">{user.name.replace(/\s*\(.*\)$/, "")}</p>
-          <p className="text-sm text-white/75">{t.roles[user.role] ?? user.role}</p>
-          <div className="mt-4 flex flex-col gap-2">
-            <LanguageSwitch onSign className="w-full" />
-            <button type="button" onClick={logout} className="h-10 w-full rounded-md bg-white px-3 text-base font-bold text-sign hover:bg-white/90">
-              {t.home.logout}
+        <div className="hidden lg:mt-auto lg:block">
+          {/* live link state of this PC */}
+          <Link href="/poste/" className="mx-3 mb-3 block rounded-md px-2.5 py-2.5 hover:bg-hover" aria-live="polite">
+            <p className="flex items-center gap-2 text-sm font-medium leading-snug">
+              <Lamp state={someDown ? "offline" : state} />
+              <span className="min-w-0">{headline}</span>
+            </p>
+            {status && status.peers.length > 0 && (
+              <ul className="mt-2 flex flex-wrap gap-1" aria-label={t.status.reachable}>
+                {status.peers.map((p) => {
+                  const ok = !status.isolated && peerReachable(p);
+                  return (
+                    <li key={p.dept} title={`${deptName(p.dept, lang)} : ${ok ? t.status.peerOk : t.status.peerDown}`}
+                      className={`h-1.5 w-5 rounded-full ${ok ? "bg-lamp-ok/80" : "bg-lamp-stop"}`}>
+                      <span className="sr-only">{deptName(p.dept, lang)} : {ok ? t.status.peerOk : t.status.peerDown}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Link>
+
+          <div className="flex items-center gap-2.5 border-t border-line px-4 py-3">
+            <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-sign-tint text-xs font-semibold text-sign">{initials}</span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold leading-tight">{person}</p>
+              <p className="truncate text-xs text-ink-soft">{t.roles[user.role] ?? user.role}</p>
+            </div>
+            <button type="button" onClick={toggle} lang={lang === "fr" ? "ar" : "fr"} aria-label={t.switchLabel} title={t.switchLabel}
+              className="grid size-8 place-items-center rounded-md text-ink-soft hover:bg-hover hover:text-ink">
+              <IconGlobe size={18} />
+            </button>
+            <button type="button" onClick={logout} aria-label={t.home.logout} title={t.home.logout}
+              className="grid size-8 place-items-center rounded-md text-ink-soft hover:bg-hover hover:text-ink">
+              <IconLogout size={18} className="rtl:-scale-x-100" />
             </button>
           </div>
         </div>
-      </header>
+      </aside>
 
-      <main id="main" className="min-w-0 px-5 py-8 sm:px-8 lg:px-12 lg:py-10">
-        <div className="mx-auto max-w-[76rem]">{children}</div>
-      </main>
+      <div className="min-w-0">
+        {band && (
+          <div role="status" className={`sticky top-0 z-20 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-5 py-2.5 text-sm sm:px-8 lg:px-10 ${band.tone}`}>
+            <Lamp state={state} className="self-center" />
+            <span className="font-semibold">{band.title}</span>
+            <span className="opacity-90">{band.help}</span>
+          </div>
+        )}
+        <main id="main" className="px-5 py-6 sm:px-8 lg:px-10 lg:py-8">
+          <div className="mx-auto max-w-[80rem]">{children}</div>
+        </main>
+      </div>
+
+      {acting && <ActionPanel onClose={() => setActing(false)} />}
     </div>
   );
 }

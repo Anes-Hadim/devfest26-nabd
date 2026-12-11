@@ -37,21 +37,38 @@ function Content() {
   return (
     <>
       <PageHeader
+        eyebrow={`${fill(t.work.hello, { name: first })} · ${fmt.longDate(Date.now())}`}
         title={t.work.title}
-        intro={`${fill(t.work.hello, { name: first })}. ${t.work.intro}`}
+        intro={t.work.intro}
         aside={
-          <div className="flex flex-col items-start gap-2 sm:items-end">
-            <label className="inline-flex cursor-pointer items-center gap-2.5 text-base">
-              <input type="checkbox" checked={includeDone} onChange={(e) => setIncludeDone(e.target.checked)} className="size-5 accent-[var(--color-sign)]" />
+          <div className="flex flex-col items-start gap-1.5 sm:items-end">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-ink-soft hover:text-ink">
+              <input type="checkbox" checked={includeDone} onChange={(e) => setIncludeDone(e.target.checked)} className="size-4 accent-[var(--color-sign)]" />
               {t.work.includeDone}
             </label>
-            {wl.at && <p className="text-sm text-ink-soft">{fill(t.common.updated, { t: fmt.hm(wl.at) })}</p>}
+            {wl.at && <p className="num text-xs text-ink-faint">{fill(t.common.updated, { t: fmt.hm(wl.at) })}</p>}
           </div>
         }
       />
 
+      {w && (
+        <dl className="mb-8 grid grid-cols-2 gap-px overflow-hidden rounded-lg bg-line shadow-panel sm:grid-cols-4">
+          {[
+            { k: t.work.todo, v: w.to_do.filter((o) => !o.done).length, tone: "" },
+            { k: t.work.lateLabel, v: w.to_do.filter((o) => o.overdue && !o.done).length, tone: "alert" },
+            { k: t.work.here, v: w.patients_here.length, tone: "" },
+            { k: t.work.mine, v: w.my_orders.filter((o) => !o.done).length, tone: "" },
+          ].map((x) => (
+            <div key={x.k} className="bg-white px-4 py-3">
+              <dt className="truncate text-xs text-ink-soft">{x.k}</dt>
+              <dd className={`num mt-0.5 text-2xl font-semibold ${x.tone === "alert" && x.v > 0 ? "text-alert" : x.v === 0 ? "text-ink-faint" : ""}`}>{x.v}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+
       {w && w.stale_departments.length > 0 && (
-        <p role="status" className="mb-8 rounded-lg border-s-4 border-lamp-warn bg-white px-5 py-4 text-base text-amber-ink">
+        <p role="status" className="mb-8 rounded-lg bg-amber-tint px-4 py-3 text-sm text-amber-ink">
           {fill(t.work.stale, { list: w.stale_departments.map((d) => deptName(d, lang)).join(t.listSep) })}
         </p>
       )}
@@ -59,9 +76,9 @@ function Content() {
       {!w && <LoadState error={wl.error} loading={wl.loading} onRetry={wl.reload} />}
 
       {w && (
-        <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_21rem]">
-          <div className="flex min-w-0 flex-col gap-10">
-            <Section id="todo" title={t.work.todo} count={w.to_do.length}>
+        <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="flex min-w-0 flex-col gap-8">
+            <Section id="todo" title={t.work.todo} count={w.to_do.length} tone={w.to_do.some((o) => o.overdue && !o.done) ? "alert" : undefined}>
               {w.to_do.length === 0 ? (
                 <Empty>{t.work.todoEmpty}</Empty>
               ) : (
@@ -90,7 +107,7 @@ function Content() {
             </Section>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-10">
+          <div className="flex min-w-0 flex-col gap-8">
             <Section id="here" title={t.work.here} count={w.patients_here.length}>
               {w.patients_here.length === 0 ? (
                 <Empty>{t.work.hereEmpty}</Empty>
@@ -102,9 +119,9 @@ function Content() {
                     const since = hlcMs(p.since);
                     return (
                       <li key={p.encounter}>
-                        <Link href={`/patient/?id=${encodeURIComponent(pid)}`} className="block px-5 py-3.5 hover:bg-tile/60">
-                          <span className="block text-base font-bold">{pr ? displayName(pr) : t.common.unknownPatient}</span>
-                          <span className="block text-sm text-ink-soft">
+                        <Link href={`/patient/?id=${encodeURIComponent(pid)}`} className="block px-4 py-3 transition-colors hover:bg-hover">
+                          <span className="block text-sm font-semibold">{pr ? displayName(pr) : t.common.unknownPatient}</span>
+                          <span className="block text-xs text-ink-soft">
                             {[age(pr?.birthDate), p.status ? t.encounter[p.status] ?? p.status : null, since ? fill(t.work.since, { t: fmt.ago(since) }) : null]
                               .filter(Boolean)
                               .join(t.listSep)}
@@ -123,7 +140,7 @@ function Content() {
               ) : (
                 <ul className="divide-y divide-line">
                   {w.held.map((h) => (
-                    <li key={h.ref} className="px-5 py-3.5 text-base">{h.what ?? h.ref}</li>
+                    <li key={h.ref} className="px-4 py-3 text-sm">{h.what ?? h.ref}</li>
                   ))}
                 </ul>
               )}

@@ -11,11 +11,14 @@ import { usePoll } from "@/api/usePoll";
 import { useAuth } from "@/auth/AuthContext";
 import AppShell from "@/components/AppShell";
 import HistoryDrawer from "@/components/HistoryDrawer";
-import { Empty, LoadState, OrderRow, Provenance, Section } from "@/components/ui";
+import { IconBack } from "@/components/icons";
+import { Empty, LoadState, OrderRow, Provenance, Section, Tag } from "@/components/ui";
+import { usePatients } from "@/api/usePatients";
 import { fill, useI18n } from "@/i18n";
 import { useFormat } from "@/i18n/format";
 import { deptName } from "@/i18n/places";
 import { useAge } from "@/screens/Worklist";
+import { term } from "@/i18n/operations";
 
 const TYPES = [
   "Encounter", "Observation", "Communication", "MedicationRequest", "MedicationAdministration", "MedicationDispense",
@@ -56,15 +59,15 @@ function Entry({ item, title, value, sub, onHistory, emphasis }: {
   const fmt = useFormat();
   const up = updatedMs(item.resource);
   return (
-    <li className={`px-5 py-3.5 ${emphasis ? "bg-[#f3f8f5]" : ""}`}>
+    <li className={`px-4 py-3 ${emphasis ? "bg-sign-tint/60" : ""}`}>
       {(title || value) && (
         <div className="flex items-baseline justify-between gap-4">
-          <p className="min-w-0 text-base font-bold">{title}</p>
-          {value && <p className="shrink-0 text-lg font-bold tabular-nums">{value}</p>}
+          <p className="min-w-0 text-sm font-semibold">{title}</p>
+          {value && <p className="num shrink-0 text-base font-semibold">{value}</p>}
         </div>
       )}
-      {sub && <div className="mt-0.5 text-base">{sub}</div>}
-      <p className="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-ink-soft">
+      {sub && <div className="mt-0.5 text-sm">{sub}</div>}
+      <p className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-ink-soft">
         {up && <span>{fmt.ago(up)}</span>}
         <Provenance f={item.freshness} onHistory={onHistory} />
       </p>
@@ -82,15 +85,15 @@ function Content() {
   const can = readable(catalog, user?.role);
   const file = usePoll(catalog && id ? (tok) => loadFile(tok, id, can) : null, [id, catalog], 15000);
   const [open, setOpen] = useState<Open>(null);
+  const { byId } = usePatients();
+  const L = (r: Resource): string => term(label(r), lang);
   const hist = (r: Resource, title: string) => () => setOpen({ type: r.resourceType, id: r.id, title });
 
-  if (!id) return <p className="text-lg text-ink-soft">{t.file.missingId}</p>;
+  if (!id) return <p className="text-sm text-ink-soft">{t.file.missingId}</p>;
 
   const back = (
-    <Link href="/patients/" className="mb-5 inline-flex items-center gap-1.5 text-base font-bold text-sign hover:underline">
-      <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="rtl:rotate-180">
-        <path d="m15 18-6-6 6-6" />
-      </svg>
+    <Link href="/patients/" className="-ms-1.5 mb-4 inline-flex h-8 items-center gap-1 rounded-md px-1.5 text-sm font-medium text-ink-soft hover:bg-hover hover:text-ink">
+      <IconBack size={16} className="rtl:-scale-x-100" />
       {t.file.back}
     </Link>
   );
@@ -100,7 +103,7 @@ function Content() {
     return (
       <>
         {back}
-        {notFound ? <p className="rounded-lg bg-white px-5 py-4 text-lg">{t.file.notFound}</p> : <LoadState error={file.error} loading={file.loading || !catalog} onRetry={file.reload} />}
+        {notFound ? <p className="rounded-lg border border-dashed border-rule/60 px-4 py-3 text-sm">{t.file.notFound}</p> : <LoadState error={file.error} loading={file.loading || !catalog} onRetry={file.reload} />}
       </>
     );
   }
@@ -135,88 +138,91 @@ function Content() {
     <>
       {back}
 
-      {/* Identity band: modelled on the hospital wristband */}
-      <section aria-label={name} className="mb-10 overflow-hidden rounded-lg border border-line bg-white">
-        <div className="grid border-s-[6px] border-sign lg:grid-cols-[minmax(0,1fr)_minmax(18rem,26rem)]">
-          <div className="px-6 py-6">
-            <h1 className="text-2xl font-bold leading-tight tracking-[-0.015em] sm:text-[2.5rem]">{name}</h1>
-            <p className="mt-1 text-lg text-ink-soft">{[sex, age(p.birthDate)].filter(Boolean).join(t.listSep)}</p>
-            <dl className="mt-5 flex flex-wrap gap-x-10 gap-y-3 text-base">
-              {p.birthDate && (
-                <div>
-                  <dt className="text-sm text-ink-soft">{t.patients.colBorn}</dt>
-                  <dd className="font-bold tabular-nums">{fmt.date(p.birthDate)}</dd>
-                </div>
-              )}
-              {nin && (
-                <div>
-                  <dt className="text-sm text-ink-soft">{t.file.nin}</dt>
-                  <dd dir="ltr" className="text-start font-bold tabular-nums">{maskNin(nin)}</dd>
-                </div>
-              )}
+      {/* Identity: what a wristband says, then the current stay */}
+      <section aria-label={name} className="mb-8 grid gap-x-10 gap-y-6 border-b border-line pb-7 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="min-w-0">
+          <p className="eyebrow mb-1.5">{[sex, age(p.birthDate)].filter(Boolean).join(" · ")}</p>
+          <h1 className="text-3xl font-semibold tracking-[-0.02em]">{name}</h1>
+          <dl className="mt-5 grid grid-cols-2 gap-x-8 gap-y-3 text-sm sm:flex sm:flex-wrap">
+            {p.birthDate && (
               <div>
-                <dt className="text-sm text-ink-soft">{t.file.localId}</dt>
-                <dd dir="ltr" className="text-start font-bold">{p.id}</dd>
+                <dt className="text-xs text-ink-soft">{t.patients.colBorn}</dt>
+                <dd className="num font-medium">{fmt.date(p.birthDate)}</dd>
               </div>
-              {coverage && (
-                <div>
-                  <dt className="text-sm text-ink-soft">{t.file.coverage}</dt>
-                  <dd className="font-bold">{coverage.payor?.[0]?.display ?? coverage.status}</dd>
-                </div>
-              )}
-              {mother && (
-                <div>
-                  <dt className="text-sm text-ink-soft">{t.file.mother}</dt>
-                  <dd>
-                    <Link href={`/patient/?id=${encodeURIComponent(refId(mother))}`} className="font-bold text-sign underline underline-offset-4">
-                      {refId(mother)}
-                    </Link>
-                  </dd>
-                </div>
-              )}
-            </dl>
-            <p className="mt-5">
-              <Provenance f={patient.freshness} onHistory={hist(p, name)} />
-            </p>
-          </div>
-
-          <div className="border-t border-line bg-tile/50 px-6 py-6 lg:border-s lg:border-t-0">
-            <h2 className="text-base font-bold">{t.file.stay}</h2>
-            {encR ? (
-              <dl className="mt-3 grid grid-cols-[max-content_1fr] gap-x-5 gap-y-2 text-base">
-                <dt className="text-ink-soft">{t.file.status}</dt>
-                <dd className="font-bold">
-                  {[encR.class?.code ? t.encounter[encR.class.code] ?? encR.class.code : null, encR.status ? t.encounter[encR.status] ?? encR.status : null].filter(Boolean).join(t.listSep)}
-                </dd>
-                {encR.reasonCode?.[0]?.text && (
-                  <>
-                    <dt className="text-ink-soft">{t.file.reason}</dt>
-                    <dd>{encR.reasonCode[0].text}</dd>
-                  </>
-                )}
-                <dt className="text-ink-soft">{t.file.responsible}</dt>
-                <dd className="font-bold">{deptName(enc!.freshness.owner, lang)}</dd>
-                {bed && (
-                  <>
-                    <dt className="text-ink-soft">{t.file.bed}</dt>
-                    <dd>
-                      <span className="font-bold">{bed.unit}</span> <span className="text-ink-soft">({bed.pool.label ?? bed.pool.pool_id})</span>
-                    </dd>
-                  </>
-                )}
-                <dd className="col-span-2 mt-1">
-                  <Provenance f={enc!.freshness} onHistory={hist(encR, t.file.stay)} />
-                </dd>
-              </dl>
-            ) : (
-              <p className="mt-2 text-base text-ink-soft">{t.file.noStay}</p>
             )}
+            {nin && (
+              <div>
+                <dt className="text-xs text-ink-soft">{t.file.nin}</dt>
+                <dd dir="ltr" className="num text-start font-medium">{maskNin(nin)}</dd>
+              </div>
+            )}
+            {coverage && (
+              <div>
+                <dt className="text-xs text-ink-soft">{t.file.coverage}</dt>
+                <dd className="font-medium">{coverage.payor?.[0]?.display ?? coverage.status}</dd>
+              </div>
+            )}
+            {mother && (
+              <div>
+                <dt className="text-xs text-ink-soft">{t.file.mother}</dt>
+                <dd>
+                  <Link href={`/patient/?id=${encodeURIComponent(refId(mother))}`} className="font-medium text-sign underline decoration-sign/30 underline-offset-4 hover:decoration-sign">
+                    {byId.has(refId(mother)) ? displayName(byId.get(refId(mother))!.resource) : refId(mother)}
+                  </Link>
+                </dd>
+              </div>
+            )}
+            <div className="col-span-2 min-w-0">
+              <dt className="text-xs text-ink-soft">{t.file.localId}</dt>
+              <dd dir="ltr" className="num truncate text-start text-ink-soft">{p.id}</dd>
+            </div>
+          </dl>
+          <p className="mt-4">
+            <Provenance f={patient.freshness} onHistory={hist(p, name)} />
+          </p>
+        </div>
+
+        <div className="rounded-lg bg-white p-4 shadow-panel">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold">{t.file.stay}</h2>
+            {encR && <Tag tone="ok">{encR.status ? t.encounter[encR.status] ?? encR.status : ""}</Tag>}
           </div>
+          {encR ? (
+            <dl className="mt-3 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-sm">
+              {encR.class?.code && (
+                <>
+                  <dt className="text-ink-soft">{t.file.status}</dt>
+                  <dd className="font-medium">{t.encounter[encR.class.code] ?? encR.class.code}</dd>
+                </>
+              )}
+              {encR.reasonCode?.[0]?.text && (
+                <>
+                  <dt className="text-ink-soft">{t.file.reason}</dt>
+                  <dd>{encR.reasonCode[0].text}</dd>
+                </>
+              )}
+              <dt className="text-ink-soft">{t.file.responsible}</dt>
+              <dd className="font-medium">{deptName(enc!.freshness.owner, lang)}</dd>
+              {bed && (
+                <>
+                  <dt className="text-ink-soft">{t.file.bed}</dt>
+                  <dd>
+                    <span className="num font-semibold">{bed.unit}</span> <span className="text-ink-soft">· {bed.pool.label ?? bed.pool.pool_id}</span>
+                  </dd>
+                </>
+              )}
+              <dd className="col-span-2 mt-1.5">
+                <Provenance f={enc!.freshness} onHistory={hist(encR, t.file.stay)} />
+              </dd>
+            </dl>
+          ) : (
+            <p className="mt-2 text-sm text-ink-soft">{t.file.noStay}</p>
+          )}
         </div>
       </section>
 
       {stale.length > 0 && (
-        <p role="status" className="mb-8 rounded-lg border-s-4 border-lamp-warn bg-white px-5 py-4 text-base text-amber-ink">
+        <p role="status" className="mb-8 rounded-lg bg-amber-tint px-4 py-3 text-sm text-amber-ink">
           {fill(t.work.stale, { list: stale.map((d) => deptName(d, lang)).join(t.listSep) })}
         </p>
       )}
@@ -246,10 +252,10 @@ function Content() {
                   {reports.map((it) => {
                     const r = it.resource;
                     return (
-                      <Entry key={r.id} item={it} title={label(r)} onHistory={hist(r, label(r))}
+                      <Entry key={r.id} item={it} title={L(r)} onHistory={hist(r, L(r))}
                         sub={<>
                           {typeof r.conclusion === "string" && <p>{r.conclusion}</p>}
-                          <p className={`text-sm font-bold ${r.status === "final" ? "text-sign" : "text-amber-ink"}`}>{obsStatus(r.status)}</p>
+                          <p className={`text-xs font-semibold ${r.status === "final" ? "text-sign" : "text-amber-ink"}`}>{obsStatus(r.status)}</p>
                         </>}
                       />
                     );
@@ -258,8 +264,8 @@ function Content() {
                     const r = it.resource;
                     const st = validated.has(r.id) ? "final" : r.status;
                     return (
-                      <Entry key={r.id} item={it} title={label(r)} value={obsValue(r)} onHistory={hist(r, label(r))}
-                        sub={<p className={`text-sm font-bold ${st === "final" ? "text-sign" : "text-amber-ink"}`}>{obsStatus(st)}</p>}
+                      <Entry key={r.id} item={it} title={L(r)} value={obsValue(r)} onHistory={hist(r, L(r))}
+                        sub={<p className={`text-xs font-semibold ${st === "final" ? "text-sign" : "text-amber-ink"}`}>{obsStatus(st)}</p>}
                       />
                     );
                   })}
@@ -300,7 +306,7 @@ function Content() {
               ) : (
                 <ul className="divide-y divide-line">
                   {vitals.map((it) => (
-                    <Entry key={it.resource.id} item={it} title={label(it.resource)} value={obsValue(it.resource)} onHistory={hist(it.resource, label(it.resource))} />
+                    <Entry key={it.resource.id} item={it} title={L(it.resource)} value={obsValue(it.resource)} onHistory={hist(it.resource, L(it.resource))} />
                   ))}
                 </ul>
               )}
@@ -317,8 +323,8 @@ function Content() {
                     const r = it.resource as Resource & { dosageInstruction?: { text?: string }[] };
                     const kind = r.resourceType === "MedicationRequest" ? t.file.prescribed : r.resourceType === "MedicationDispense" ? t.file.dispensed : t.file.given;
                     return (
-                      <Entry key={r.id} item={it} title={label(r)} onHistory={hist(r, label(r))}
-                        sub={<p className="text-sm"><span className="font-bold">{kind}</span>{r.dosageInstruction?.[0]?.text ? `${t.listSep}${r.dosageInstruction[0].text}` : ""}</p>}
+                      <Entry key={r.id} item={it} title={L(r)} onHistory={hist(r, L(r))}
+                        sub={<p className="text-sm"><span className="font-medium">{kind}</span>{r.dosageInstruction?.[0]?.text ? `${t.listSep}${r.dosageInstruction[0].text}` : ""}</p>}
                       />
                     );
                   })}
@@ -331,7 +337,7 @@ function Content() {
             <Section id="specimens" title={t.file.specimens} count={specimens.length}>
               <ul className="divide-y divide-line">
                 {specimens.map((it) => (
-                  <Entry key={it.resource.id} item={it} title={label(it.resource)} onHistory={hist(it.resource, label(it.resource))} />
+                  <Entry key={it.resource.id} item={it} title={L(it.resource)} onHistory={hist(it.resource, L(it.resource))} />
                 ))}
               </ul>
             </Section>

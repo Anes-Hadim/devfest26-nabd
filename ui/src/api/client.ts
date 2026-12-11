@@ -2,10 +2,8 @@ import type {
   AuditRow, Catalog, Grant, HistoryEvent, Item, LoginResponse, NodeStatus, Order, Pool, Resource, User, Worklist,
 } from "./types";
 
-/** Base URL of this PC's department node. Set NEXT_PUBLIC_API_URL at build time. */
-export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8101").replace(/\/$/, "");
+import { gatewayUrl, nodeUrl } from "./nodes";
 
-/** The node answered with an error status. `detail` is the backend's plain sentence. */
 export class ApiError extends Error {
   constructor(public status: number, public detail: string) {
     super(detail);
@@ -16,11 +14,10 @@ export class ApiError extends Error {
 export class Unreachable extends Error {}
 
 /*
- * One request at a time to the node. The department node shares one SQLite
- * connection between threads, and its read methods (Store.search, Store.get)
- * do not take the store's lock: parallel reads can fail with a 500 (which has
- * no CORS header, so the browser reports it as a network error). Until that is
- * fixed in nabd/core/store.py, the UI queues its calls; each is a few ms.
+ * One request at a time to the node. This was a workaround for a backend race
+ * (parallel reads on one SQLite connection), fixed in nabd/core/store.py
+ * (_LockedDB). It is kept because it also stops a slow department PC from
+ * being flooded by polling screens; each call takes a few ms.
  */
 let queue: Promise<unknown> = Promise.resolve();
 function serial<T>(job: () => Promise<T>): Promise<T> {
@@ -48,7 +45,7 @@ async function once<T>(path: string, init: RequestInit, timeoutMs: number): Prom
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, {
+    res = await fetch(`${nodeUrl()}${path}`, {
       ...init,
       signal: ctrl.signal,
       headers: { "Content-Type": "application/json", ...init.headers },
@@ -80,7 +77,54 @@ const q = (params: Record<string, string | number | boolean | undefined>) => {
   return str ? `?${str}` : "";
 };
 
+export interface CommandResult {
+  status: "committed" | "held" | string;
+  event_id: string;
+  resource: { resourceType: string; id: string };
+}
+
+export interface GatewayStatus {
+  org: string;
+  isolated: boolean;
+  raft: { leader: string | null; self: string; state: string; commit_idx: number; partners_connected: number };
+  quorum: boolean;
+  height: number;
+  head: string;
+  records: number;
+  outbox_pending: number;
+}
+export interface Member { name: string; voting: boolean; status: string; http: string | null; scope: { put?: string[] } | null }
+export interface Metric { run: string; scenario: string; failure: string; available: string; held: string; recovery_s: number; note?: string }
+
+/** Gateway reads: public status endpoints, any hospital's gateway (`base`). */
+async function gw<T>(base: string, path: string, timeoutMs = 2500): Promise<T> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const r = await fetch(`${base}${path}`, { signal: ctrl.signal });
+    if (!r.ok) throw new ApiError(r.status, r.statusText);
+    return (await r.json()) as T;
+  } catch (e) {
+    throw e instanceof ApiError ? e : new Unreachable(path);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+export const gateway = {
+  status: (base = gatewayUrl()) => gw<GatewayStatus>(base, "/status"),
+  members: () => gw<Record<string, Member>>(gatewayUrl(), "/index/members"),
+  metrics: (limit = 20) => gw<{ items: Metric[] }>(gatewayUrl(), `/metrics?limit=${limit}`),
+};
+
 export const api = {
+  /** One endpoint for every operation (docs/API.md). `command_id` makes a double click safe. */
+  command: (token: string, type: string, resource: Record<string, unknown>, body: Record<string, unknown> = {}, command_id?: string) =>
+    request<CommandResult>("/commands", {
+      method: "POST",
+      headers: bearer(token),
+      body: JSON.stringify({ type, resource, body, command_id }),
+    }, 10000),
+
   login: (username: string, password: string) =>
     request<LoginResponse>("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }, 10000),
   me: (token: string) => request<User>("/auth/me", { headers: bearer(token) }),

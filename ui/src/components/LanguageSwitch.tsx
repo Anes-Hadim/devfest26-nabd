@@ -11,8 +11,8 @@ export default function LanguageSwitch({ className = "", onSign = false }: { cla
       onClick={toggle}
       aria-label={t.switchLabel}
       lang={target}
-      className={`h-10 rounded-md border-2 px-4 text-base font-bold ${
-        onSign ? "border-white/40 text-white hover:border-white" : "border-rule text-ink hover:border-sign hover:text-sign"
+      className={`h-8 rounded-md px-2.5 text-sm font-medium ${
+        onSign ? "text-white hover:bg-white/10" : "bg-white text-ink shadow-panel hover:bg-hover"
       } ${
         target === "ar" ? "font-arabic" : "font-sans"
       } ${className}`}

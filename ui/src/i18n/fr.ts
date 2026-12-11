@@ -48,6 +48,7 @@ const fr = {
   },
 
   demo: {
+    pc: "Poste (démo)",
     title: "Comptes de démonstration",
     note: "Visible en développement seulement. Mot de passe\u00a0:\u00a0nabd\u2011demo",
     here: "ce poste",
@@ -72,11 +73,36 @@ const fr = {
     demoShow: "Afficher les comptes de démonstration",
   },
 
+  ui: {
+    newAction: "Nouvelle saisie",
+    forPatient: "Patient",
+    change: "Changer",
+    whichPatient: "Pour quel patient ?",
+    choose: "Choisir…",
+    optional: "facultatif",
+    noBed: "Aucun lit libre tenu par ce service",
+    noOrder: "Aucune demande en attente pour ce patient",
+    noEncounter: "Ce patient n'a pas de séjour ouvert tenu par ce service.",
+    dischargeHelp: "Le séjour sera clôturé. Si le lit du patient est tenu par ce service, il est libéré en même temps.",
+    missing: "À compléter : {list}",
+    refused: "Refusé par le poste : {detail}",
+    save: "Enregistrer",
+    saving: "Enregistrement…",
+    cancel: "Annuler",
+    back: "Retour",
+    saved: "Enregistré sur ce poste",
+    held: "Enregistré, en attente des autres hôpitaux",
+    savedHelp: "Les autres services le reçoivent dès qu'ils sont joignables, même si le réseau est coupé maintenant.",
+    openFile: "Ouvrir le dossier",
+    another: "Autre saisie",
+    nothing: "Votre rôle n'a rien à saisir sur ce poste.",
+  },
+
   nav: {
     worklist: "À faire",
     patients: "Patients",
     beds: "Lits et stock",
-    poste: "Ce poste",
+    poste: "Réseau",
     audit: "Journal",
     skip: "Aller au contenu",
     main: "Navigation principale",
@@ -107,6 +133,7 @@ const fr = {
   },
 
   work: {
+    lateLabel: "En retard",
     title: "À faire",
     hello: "Bonjour {name}",
     intro: "Ce qui attend le service, et où en sont les demandes qu'il a envoyées.",
@@ -196,6 +223,8 @@ const fr = {
   },
 
   beds: {
+    here: "ici",
+    controlledHere: "Ce service peut l'attribuer, même hors réseau",
     title: "Lits et stock",
     intro: "Chaque lit, créneau ou dose est tenu par un seul service à la fois : personne ne peut le réserver deux fois, même hors réseau.",
     free: "Libre",
@@ -215,6 +244,33 @@ const fr = {
     noGrants: "Aucune réserve confiée.",
     forbidden: "Votre rôle ne voit pas les lits et le stock.",
     units: "unités",
+  },
+
+  net: {
+    title: "Réseau",
+    intro: "Ce que ce poste reçoit des autres services, et comment l'hôpital tient avec les autres hôpitaux.",
+    inside: "Dans l'hôpital",
+    insideHelp: "Chaque service garde sa propre copie et la partage directement avec les autres. Aucun serveur central.",
+    thisPc: "Ce poste",
+    between: "Entre hôpitaux",
+    betweenHelp: "Le dossier partagé est validé par la majorité des hôpitaux (Raft). Deux sur trois suffisent pour continuer.",
+    leader: "Coordinateur",
+    follower: "Membre",
+    candidate: "Élection en cours",
+    unreachable: "Injoignable",
+    quorum: "Majorité atteinte",
+    noQuorum: "Pas de majorité : les partages attendent",
+    height: "Registre partagé",
+    entries: "{n} entrées",
+    outbox: "En attente d'envoi",
+    learners: "Partenaires en lecture",
+    learnersHelp: "Laboratoires et pharmacies : ils reçoivent ce qui les concerne, sans voter.",
+    proofs: "Pannes simulées et mesurées",
+    proofsHelp: "Mesures de la dernière démonstration : ce qui reste disponible, et en combien de temps le service revient.",
+    colScenario: "Panne",
+    colAvailable: "Reste disponible",
+    colRecovery: "Retour",
+    gwDown: "La passerelle de cet hôpital ne répond pas. Le travail dans l'hôpital continue ; les partages partiront à son retour.",
   },
 
   poste: {
