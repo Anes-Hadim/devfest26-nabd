@@ -175,6 +175,9 @@ tests/                   unit tests, no network needed
 | Secondary participants (enrollment by vote, scoped access) + receiving-side referral import + recovery metrics | ✅ in the demo |
 | Offline login, worklists and order status, discharge that frees the bed, handover notes, specimen and imaging status | ✅ in the demo |
 | Mission-control helper (failure buttons for the dashboard), security audit for one hospital, scaling plan | ✅ |
+| Maternity, blood bank, transport between hospitals, consent, administration (cover, discharge letter, birth and death declarations with legal deadlines, activity report) | ✅ in the demo |
+| Operations, handoffs and assumptions ([docs/OPERATIONS.md](docs/OPERATIONS.md)); equipment, training, governance and limits ([docs/PILOT.md](docs/PILOT.md)) | ✅ |
+| Clean install from a fresh clone, following only this README (venv, install, demo, tests) | ✅ passed on macOS, 2026-12-11; to repeat on Linux and Windows by a teammate |
 | Staff UI (FR/AR) + mission-control dashboard | ⏳ UI phase |
 | Solution document, video | ⏳ |
 | Backup/restore with drill, troubleshooting, security audit (peer network part) | ✅ |
