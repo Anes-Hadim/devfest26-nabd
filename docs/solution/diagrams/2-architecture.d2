@@ -1,0 +1,42 @@
+# Nabd: departments work on their own, hospitals agree without a centre
+direction: down
+classes: {
+  dept: {style: {fill: "#ffffff"; stroke: "#6f8a83"; font-size: 24; border-radius: 4}}
+  gw: {style: {fill: "#2f4a43"; stroke: "#2f4a43"; font-color: "#ffffff"; font-size: 25; bold: true; border-radius: 4}}
+  site: {style: {fill: "#f1f5f3"; stroke: "#8fa59f"; font-size: 27; bold: true; border-radius: 10}}
+}
+a: "CHU A: its own local network, no internet needed" {
+  class: site
+  grid-columns: 4
+  grid-gap: 14
+  er: "Emergency\n& admission" {class: dept}
+  lab: Laboratory {class: dept}
+  ward: Ward {class: dept}
+  ph: Pharmacy {class: dept}
+  su: Surgery {class: dept}
+  ra: Radiology {class: dept}
+  ma: Maternity {class: dept}
+  gw: "Gateway" {class: gw}
+}
+b: "CHU B" {
+  class: site
+  grid-columns: 2
+  grid-gap: 14
+  gw: Gateway {class: gw}
+  adm: "Admission" {class: dept}
+  lab: Laboratory {class: dept}
+  ward: Ward {class: dept}
+}
+c: "EHS C" {
+  class: site
+  grid-columns: 2
+  grid-gap: 14
+  adm: "Admission" {class: dept}
+  gw: Gateway {class: gw}
+}
+a.gw <-> b.gw {style: {stroke: "#2f4a43"; stroke-width: 3}}
+a.gw <-> c.gw {style: {stroke: "#2f4a43"; stroke-width: 3}}
+b.gw <-> c.gw {style: {stroke: "#2f4a43"; stroke-width: 3}}
+# invisible: put CHU A above the other two
+a -> b {style.opacity: 0}
+a -> c {style.opacity: 0}

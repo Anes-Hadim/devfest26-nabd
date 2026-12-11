@@ -1,0 +1,20 @@
+# Karim's referral today: where it breaks
+classes: {
+  step: {style: {fill: "#ffffff"; stroke: "#2f4a43"; font-size: 26; border-radius: 6}}
+  weak: {style: {fill: "#fbeee9"; stroke: "#a3442f"; font-color: "#7a2d1d"; font-size: 23; stroke-dash: 4}}
+  hole: {label: ""; style: {opacity: 0}}
+}
+grid-rows: 2
+grid-columns: 4
+grid-gap: 40
+er: "Emergency room\nCHU A\ndoctor decides" {class: step}
+lab: "Laboratory\nCHU A\ntroponin validated" {class: step}
+adm: "Admissions\nCHU B\naccepts transfer" {class: step}
+or: "Cardiac surgery\nCHU B" {class: step}
+w3: "network down:\neveryone goes\nback to paper" {class: weak}
+w1: "result travels as\na photocopy in the\nfamily's hands" {class: weak}
+w2: "agreement is a\nphone call that may\ngo unanswered" {class: weak}
+x: {class: hole}
+er -> lab {style: {stroke: "#2f4a43"; stroke-width: 3}}
+lab -> adm {style: {stroke: "#2f4a43"; stroke-width: 3}}
+adm -> or {style: {stroke: "#2f4a43"; stroke-width: 3}}

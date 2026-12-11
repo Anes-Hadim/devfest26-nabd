@@ -1,0 +1,126 @@
+"use client";
+
+import type { Service } from "@/api/client";
+import { useI18n } from "@/i18n";
+import { deptName, hospitalName } from "@/i18n/places";
+
+type L = { fr: string; ar: string };
+const S = {
+  wan: { fr: "Réseau entre hôpitaux", ar: "الشبكة بين المستشفيات" },
+  lan: { fr: "réseau local", ar: "شبكة محلية" },
+  agree: { fr: "{n} hôpitaux sur 3 d'accord · journal commun : {h} entrées", ar: "{n} مستشفيات من 3 متفقة · السجل المشترك: {h} مدخلا" },
+  noMajority: { fr: "Pas de majorité : les partages attendent, les soins continuent", ar: "لا أغلبية: المشاركات تنتظر والعلاج مستمر" },
+  leader: { fr: "meneur", ar: "قائد" },
+  follower: { fr: "suiveur", ar: "تابع" },
+  queue: { fr: "{n} en file", ar: "{n} في الانتظار" },
+  events: { fr: "{n} év.", ar: "{n} حدث" },
+  inSync: { fr: "à jour", ar: "متزامن" },
+  behind: { fr: "en retard", ar: "متأخر" },
+  rebuilding: { fr: "reconstruction", ar: "إعادة بناء" },
+  isolated: { fr: "coupé", ar: "معزول" },
+  frozen: { fr: "figé", ar: "مجمد" },
+  stopped: { fr: "arrêté", ar: "متوقف" },
+  gateway: { fr: "Passerelle", ar: "البوابة" },
+} satisfies Record<string, L>;
+
+type Status = {
+  events?: number; fingerprint?: string; recovering?: boolean; isolated?: boolean;
+  raft?: { state?: string }; quorum?: boolean; height?: number; outbox_pending?: number;
+};
+
+const tone = (state: string, extra?: boolean) =>
+  state === "up" && !extra ? "bg-lamp-ok" : state === "isolated" || state === "frozen" || extra ? "bg-lamp-warn" : "bg-lamp-stop";
+
+/**
+ * Live view of the whole simulated network: three hospitals, each with its own LAN
+ * of department PCs and one gateway; the gateways share the WAN and agree by Raft.
+ * A department is "à jour" when its data fingerprint matches most of its hospital's.
+ */
+export default function NetworkMap({ items }: { items: Service[] }) {
+  const { lang } = useI18n();
+  const tr = (k: keyof typeof S, v: Record<string, string | number> = {}) => S[k][lang].replace(/\{(\w+)\}/g, (_, x) => String(v[x] ?? ""));
+  const hospitals = ["H-A", "H-B", "H-C"];
+  const gw = (h: string) => items.find((i) => i.kind === "gateway" && i.hospital === h);
+  const st = (i?: Service) => (i?.status ?? {}) as Status;
+
+  const upGws = hospitals.filter((h) => gw(h)?.state === "up");
+  const height = Math.max(0, ...hospitals.map((h) => st(gw(h)).height ?? 0));
+  const majority = upGws.length >= 2 && upGws.some((h) => st(gw(h)).quorum);
+  const pos = [16.6, 50, 83.4];
+
+  return (
+    <div className="overflow-hidden rounded-lg bg-white shadow-panel">
+      {/* WAN: the three gateways */}
+      <div className="border-b border-line px-5 pb-2 pt-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p className="eyebrow">{tr("wan")}</p>
+          <p className={`text-sm ${majority ? "text-ink-soft" : "font-semibold text-alert"}`}>
+            {majority ? tr("agree", { n: upGws.length, h: height }) : tr("noMajority")}
+          </p>
+        </div>
+        <svg viewBox="0 0 100 14" className="mt-1 h-12 w-full" preserveAspectRatio="none" aria-hidden>
+          {[[0, 1], [1, 2], [0, 2]].map(([a, b]) => {
+            const ok = gw(hospitals[a])?.state === "up" && gw(hospitals[b])?.state === "up";
+            const curve = a === 0 && b === 2;
+            return curve ? (
+              <path key={`${a}${b}`} d={`M ${pos[a]} 7 Q 50 -4 ${pos[b]} 7`} fill="none" vectorEffect="non-scaling-stroke"
+                className={ok ? "stroke-sign" : "stroke-alert"} strokeDasharray={ok ? undefined : "1.2 1"} style={{ strokeWidth: 1.5 }} />
+            ) : (
+              <line key={`${a}${b}`} x1={pos[a]} y1="7" x2={pos[b]} y2="7" vectorEffect="non-scaling-stroke"
+                className={ok ? "stroke-sign" : "stroke-alert"} strokeDasharray={ok ? undefined : "4 3"} style={{ strokeWidth: 1.5 }} />
+            );
+          })}
+        </svg>
+      </div>
+
+      {/* one LAN per hospital */}
+      <div className="grid divide-y divide-line md:grid-cols-3 md:divide-x md:divide-y-0 rtl:md:divide-x-reverse">
+        {hospitals.map((h) => {
+          const g = gw(h);
+          const gs = st(g);
+          const depts = items.filter((i) => i.kind === "department" && i.hospital === h);
+          const fps = depts.map((d) => st(d).fingerprint).filter(Boolean) as string[];
+          const common = fps.sort((a, b) => fps.filter((x) => x === b).length - fps.filter((x) => x === a).length)[0];
+          return (
+            <section key={h} aria-label={hospitalName(h, lang)} className="min-w-0 px-4 py-4">
+              <p className="text-sm font-semibold">{hospitalName(h, lang)} <span className="font-normal text-ink-faint">· {tr("lan")}</span></p>
+              {g && (
+                <div className="mt-2 flex items-center gap-2 rounded-md bg-hover px-2.5 py-2 text-sm">
+                  <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${tone(g.state, gs.isolated)}`} />
+                  <span className="min-w-0 flex-1 truncate font-medium">{tr("gateway")}</span>
+                  <span className="shrink-0 text-xs text-ink-soft">
+                    {g.state === "up"
+                      ? [gs.raft?.state === "leader" ? tr("leader") : tr("follower"), gs.outbox_pending ? tr("queue", { n: gs.outbox_pending }) : ""].filter(Boolean).join(" · ")
+                      : tr(g.state === "frozen" ? "frozen" : "stopped")}
+                  </span>
+                </div>
+              )}
+              <ul className="mt-2 grid grid-cols-2 gap-1.5">
+                {depts.map((d) => {
+                  const s = st(d);
+                  const dept = d.name.split("/")[1];
+                  const label =
+                    d.state !== "up" ? tr(d.state === "isolated" ? "isolated" : d.state === "frozen" ? "frozen" : "stopped")
+                      : s.recovering ? tr("rebuilding")
+                        : s.fingerprint === common ? tr("inSync") : tr("behind");
+                  const warn = d.state === "up" && (s.recovering || s.fingerprint !== common);
+                  return (
+                    <li key={d.name} className="min-w-0 rounded-md border border-line px-2 py-1.5" title={s.fingerprint}>
+                      <p className="flex items-center gap-1.5 text-[13px] font-medium">
+                        <span aria-hidden className={`size-2 shrink-0 rounded-full ${tone(d.state, warn)}`} />
+                        <span className="truncate">{deptName(dept, lang)}</span>
+                      </p>
+                      <p className="num mt-0.5 truncate text-[11px] text-ink-soft">
+                        {label}{d.state === "up" && s.events !== undefined ? ` · ${tr("events", { n: s.events })}` : ""}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

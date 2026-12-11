@@ -23,11 +23,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from nabd.learner.client import LearnerClient, Refused  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-A = {d: f"http://127.0.0.1:{8101 + i}" for i, d in enumerate(["admission", "ward", "lab", "pharmacy", "surgery", "radiology",
-                                                                    "maternity"])}
-B = {d: f"http://127.0.0.1:{8111 + i}" for i, d in enumerate(["admission", "ward", "lab", "surgery"])}
-C = {"admission": "http://127.0.0.1:8121"}
-GW = {"H-A": "http://127.0.0.1:8201", "H-B": "http://127.0.0.1:8202", "H-C": "http://127.0.0.1:8203"}
+CONFIG = os.environ.get("NABD_CONFIG_DIR", os.path.join(ROOT, "config"))
+_topo = {h: json.load(open(os.path.join(CONFIG, f"{h}.json"))) for h in ("H-A", "H-B", "H-C")}
+A, B, C = (_topo[h]["departments"] for h in ("H-A", "H-B", "H-C"))
+GW = {h: _topo[h]["gateway"] for h in _topo}
+CONTROL = os.environ.get("NABD_CONTROL_URL")   # set under Docker: failures go through mission control
 http = httpx.Client(timeout=15)
 OK = "\033[32m✔\033[0m"
 NO = "\033[31m✘\033[0m"
@@ -68,6 +68,12 @@ def cmd(url, h, role, type_, resource=None, body=None, expect=200):
 
 
 def nabd(*args):
+    if CONTROL:
+        r = httpx.post(f"{CONTROL}/actions", json={"action": args[0], "target": args[1]}, timeout=120,
+                       headers={"X-Nabd-Admin": os.environ.get("NABD_ADMIN_TOKEN", "admin-dev")})
+        if r.status_code != 200 or not r.json().get("ok"):
+            raise SystemExit(f"{' '.join(args)} failed: {r.text[-300:]}")
+        return
     subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "nabd.py"), *args], check=True,
                    stdout=subprocess.DEVNULL)
 
@@ -87,7 +93,7 @@ def wait(pred, timeout=30, every=0.3):
 
 def event_count(url):
     return len(http.get(f"{url}/events", params={"after": 0, "limit": 2000},
-                        headers={"X-Nabd-Lan": "lan-H-A-dev"}).json()["items"])
+                        headers={"X-Nabd-Lan": _topo["H-A"]["lan_token"]}).json()["items"])
 
 
 def ref(kind, rid):

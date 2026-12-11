@@ -1,6 +1,7 @@
 "use client";
 
 import { Tab, Tabs } from "@/components/Tabs";
+import { gatewayFor } from "@/api/nodes";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ApiError, gateway, network, Unreachable, type GatewayStatus, type Member } from "@/api/client";
@@ -83,7 +84,7 @@ function useMembers() {
           .filter(([, x]) => x.voting && x.http)
           .map(([id, x]) =>
             gateway
-              .status(x.http!)
+              .status(gatewayFor(id, x.http))
               .then((s) => [id, s] as const)
               .catch(() => [id, null] as const),
           ),
