@@ -110,6 +110,94 @@ async function gw<T>(base: string, path: string, timeoutMs = 2500): Promise<T> {
     clearTimeout(timer);
   }
 }
+/** Gateway calls that need the session (same session as the department PCs). */
+async function gwAuth<T>(token: string, path: string, init: RequestInit = {}, timeoutMs = 12000): Promise<T> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  let res: Response;
+  try {
+    res = await fetch(`${gatewayUrl()}${path}`, {
+      ...init, signal: ctrl.signal,
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, ...init.headers },
+    });
+  } catch {
+    throw new Unreachable(path);
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!res.ok) {
+    let detail = res.statusText;
+    try {
+      const j = await res.json();
+      if (typeof j?.detail === "string") detail = j.detail;
+    } catch {
+      /* not JSON */
+    }
+    throw new ApiError(res.status, detail);
+  }
+  return res.json() as Promise<T>;
+}
+
+export interface InboxItem { record_id: string; gpid: string; origin: string; version: number; summary: string | null; ts: string | null }
+export interface Accepted {
+  status: string; record_id: string; origin: string; local_patient: string; encounter: string;
+  key_shares_from: string[]; withheld_for_role: string[];
+}
+export interface AccessResult {
+  granted: boolean; reason?: string; readable?: boolean; break_glass?: boolean; elapsed_ms?: number;
+  document?: { entry: { resource: Resource }[] };
+  withheld_for_role?: string[]; key_shares_from?: string[];
+  provenance?: { record_id: string; version: number; origin: string; author: { user_id: string; role: string }; content_hash: string; published_at: string };
+}
+export interface BreakGlass {
+  request_id: string; record_id: string; by_org: string; by_user: { user_id: string; role: string }; purpose: string; audit_height: number;
+  review: null | { verdict: string; note: string; by: { user_id: string; role: string }; org: string };
+}
+export interface LogEntry { height: number; kind: string; org: string; author: { user_id: string; role: string } | null; status: string; reason: string | null; hash: string; target: string | null }
+
+export const shared = {
+  inbox: (tok: string) => gwAuth<{ items: InboxItem[] }>(tok, "/index/inbox"),
+  accept: (tok: string, record: string) => gwAuth<Accepted>(tok, `/referrals/${encodeURIComponent(record)}/accept`, { method: "POST" }),
+  access: (tok: string, record: string, purpose: string) =>
+    gwAuth<AccessResult>(tok, "/access", { method: "POST", body: JSON.stringify({ record_id: record, purpose }) }),
+  breakGlass: (tok: string, status = "all") => gwAuth<{ items: BreakGlass[] }>(tok, `/index/break-glass?status=${status}`),
+  review: (tok: string, id: string, verdict: string, note: string) =>
+    gwAuth<unknown>(tok, `/index/break-glass/${encodeURIComponent(id)}/review`, { method: "POST", body: JSON.stringify({ verdict, note }) }),
+  log: (tok: string, limit = 60) => gwAuth<{ height: number; head: string; items: LogEntry[] }>(tok, `/index/log?limit=${limit}`),
+  outbox: (tok: string) => gwAuth<{ items: { job_id: string; kind: string; status: string; attempts: number; last_error: string | null }[] }>(tok, "/outbox"),
+};
+
+export interface Activity {
+  counts: Record<string, number>;
+  patients_in_hospital: number;
+  beds: { pool: string; owner: string; occupied: number; total: number }[];
+  stock: { item: string; owner: string; in_store: number; reserved_in_departments: number }[];
+  open_orders_by_department: Record<string, number>;
+  declarations_overdue: number;
+  stale_departments: string[];
+}
+
+// ---- mission control helper (scripts/control.py, demo machine only)
+export const CONTROL_URL = "http://127.0.0.1:8300";
+export interface Service { name: string; kind: "department" | "gateway"; hospital: string; state: string; status?: Record<string, unknown> | null }
+export const control = {
+  services: () => gw<{ items: Service[] }>(CONTROL_URL, "/services", 4000),
+  act: async (admin: string, action: string, target: string) => {
+    const r = await fetch(`${CONTROL_URL}/actions`, {
+      method: "POST", headers: { "Content-Type": "application/json", "X-Nabd-Admin": admin }, body: JSON.stringify({ action, target }),
+    });
+    if (!r.ok) throw new ApiError(r.status, (await r.json().catch(() => ({})))?.detail ?? r.statusText);
+    return (await r.json()) as { ok: boolean; output: string };
+  },
+  drill: async (admin: string, hospital: string) => {
+    const r = await fetch(`${CONTROL_URL}/drill`, {
+      method: "POST", headers: { "Content-Type": "application/json", "X-Nabd-Admin": admin }, body: JSON.stringify({ hospital }),
+    });
+    if (!r.ok) throw new ApiError(r.status, (await r.json().catch(() => ({})))?.detail ?? r.statusText);
+    return (await r.json()) as { ok: boolean; output: string };
+  },
+};
+
 export const gateway = {
   status: (base = gatewayUrl()) => gw<GatewayStatus>(base, "/status"),
   members: () => gw<Record<string, Member>>(gatewayUrl(), "/index/members"),
@@ -145,6 +233,7 @@ export const api = {
     get<{ patient: string; items: Order[]; stale_departments: string[] }>(`/orders/status${q({ patient })}`, token),
   escrow: (token: string) => get<{ pools: Pool[]; grants: Grant[] }>("/escrow", token),
   parked: (token: string) => get<{ items: { event_id?: string; type?: string; [k: string]: unknown }[] }>("/parked", token),
+  activity: (token: string, hours = 24) => get<Activity>(`/reports/activity${q({ hours })}`, token),
   audit: (token: string, limit = 200) =>
     get<{ items: AuditRow[]; verify: { ok: boolean; checked: number; head?: string; broken_at?: number } }>(
       `/audit${q({ limit })}`, token),

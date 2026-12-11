@@ -130,3 +130,23 @@ export const IconPulse = (p: P) => (
     <path d="M2.5 10.5h3.2l1.8-4.5 3 8.5 2-5.5 1.2 1.5h3.8" />
   </Svg>
 );
+
+export const IconShare = (p: P) => (
+  <Svg {...p}>
+    <path d="M3 6.5h11.5M11.5 3.5l3 3-3 3M17 13.5H5.5M8.5 10.5l-3 3 3 3" />
+  </Svg>
+);
+
+export const IconHelp = (p: P) => (
+  <Svg {...p}>
+    <circle cx="10" cy="10" r="7.25" />
+    <path d="M7.9 7.8a2.2 2.2 0 0 1 4.25.75c0 1.45-2.15 1.9-2.15 3.2M10 14.4v.1" />
+  </Svg>
+);
+
+export const IconPlay = (p: P) => (
+  <Svg {...p}>
+    <rect x="2.75" y="3.75" width="14.5" height="10.5" rx="1.5" />
+    <path d="M8.5 6.75v4.5l3.75-2.25zM6.5 17h7" />
+  </Svg>
+);

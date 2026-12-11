@@ -52,3 +52,7 @@ export const DEMO_USERS: { id: string; name: string; role: string }[] = [
   { id: "H-A-obstetrician", name: "Dr Leila", role: "obstetrician" },
   { id: "H-A-hospital_manager", name: "Mourad", role: "hospital_manager" },
 ];
+
+/** First screen after sign-in: governance roles have no worklist of their own. */
+export const homeFor = (role: string | undefined) =>
+  role === "privacy_officer" ? "/review/" : role === "hospital_manager" ? "/report/" : "/home/";

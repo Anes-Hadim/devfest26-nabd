@@ -6,18 +6,30 @@ import { usePathname, useRouter } from "next/navigation";
 import { peerReachable, useNodeStatus } from "@/api/useNodeStatus";
 import { useAuth } from "@/auth/AuthContext";
 import ActionPanel from "@/components/ActionPanel";
-import { IconBed, IconGlobe, IconLog, IconLogout, IconNetwork, IconPatients, IconPlus, IconTodo } from "@/components/icons";
+import { useAllowedSpecs, type ActInit } from "@/actions/open";
+import { DEMO } from "@/demo";
+import {
+  IconBed, IconGlobe, IconHelp, IconLog, IconLogout, IconNetwork, IconPatients, IconPlay, IconPlus, IconReport, IconShare, IconShield, IconTodo,
+} from "@/components/icons";
 import { Lamp } from "@/components/ui";
 import { fill, useI18n } from "@/i18n";
 import { deptName, hospitalName } from "@/i18n/places";
 
-const NAV = [
-  { href: "/home/", key: "worklist", icon: IconTodo },
-  { href: "/patients/", key: "patients", icon: IconPatients },
+const CLINICAL = ["er_physician", "ward_physician", "surgeon", "obstetrician", "er_nurse", "ward_nurse", "midwife", "pharmacist"];
+const WORKERS = [...CLINICAL, "admission_officer", "lab_technician", "lab_biologist", "or_coordinator", "radiographer", "radiologist"];
+type NavKey = "worklist" | "patients" | "beds" | "shared" | "review" | "report" | "poste" | "audit" | "guide" | "demo";
+const NAV: { href: string; key: NavKey; icon: typeof IconTodo; roles?: string[]; demo?: boolean }[] = [
+  { href: "/home/", key: "worklist", icon: IconTodo, roles: WORKERS },
+  { href: "/patients/", key: "patients", icon: IconPatients, roles: WORKERS },
   { href: "/beds/", key: "beds", icon: IconBed },
+  { href: "/shared/", key: "shared", icon: IconShare, roles: ["admission_officer", ...CLINICAL] },
+  { href: "/review/", key: "review", icon: IconShield, roles: ["privacy_officer"] },
+  { href: "/report/", key: "report", icon: IconReport, roles: ["hospital_manager", "admission_officer"] },
   { href: "/poste/", key: "poste", icon: IconNetwork },
   { href: "/audit/", key: "audit", icon: IconLog },
-] as const;
+  { href: "/guide/", key: "guide", icon: IconHelp },
+  { href: "/demo/", key: "demo", icon: IconPlay, demo: true },
+];
 
 /**
  * Every signed-in page. A light rail on the start side: the department sign
@@ -31,7 +43,15 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const path = usePathname();
   const { status, state } = useNodeStatus(4000);
-  const [acting, setActing] = useState(false);
+  const [acting, setActing] = useState<ActInit | null>(null);
+  const allowed = useAllowedSpecs();
+
+  // a worklist row or a patient file asks for a specific form
+  useEffect(() => {
+    const onAct = (e: Event) => setActing((e as CustomEvent<ActInit>).detail ?? {});
+    window.addEventListener("nabd:act", onAct);
+    return () => window.removeEventListener("nabd:act", onAct);
+  }, []);
 
   useEffect(() => {
     if (ready && !user) router.replace("/login");
@@ -43,7 +63,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       const tag = (e.target as HTMLElement)?.tagName;
       if (e.key.toLowerCase() === "n" && !e.metaKey && !e.ctrlKey && !e.altKey && tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") {
         e.preventDefault();
-        setActing(true);
+        setActing((a) => a ?? {});
       }
     };
     window.addEventListener("keydown", onKey);
@@ -123,21 +143,23 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </p>
         )}
 
+        {allowed.length > 0 && (
         <div className="px-4 pt-4 lg:px-3 lg:pt-5">
-          <button
-            type="button"
-            onClick={() => setActing(true)}
-            className="group flex h-10 w-full items-center gap-2 rounded-md bg-sign px-3 text-sm font-medium text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] transition-[background-color,transform] duration-150 hover:bg-sign-deep active:scale-[0.98]"
-          >
-            <IconPlus size={18} />
-            <span className="flex-1 text-start">{t.ui.newAction}</span>
-            <kbd className="hidden rounded border border-white/25 px-1.5 font-sans text-xs text-white/80 lg:inline">N</kbd>
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => setActing({})}
+              className="group flex h-10 w-full items-center gap-2 rounded-md bg-sign px-3 text-sm font-medium text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] transition-[background-color,transform] duration-150 hover:bg-sign-deep active:scale-[0.98]"
+            >
+              <IconPlus size={18} />
+              <span className="flex-1 text-start">{t.ui.newAction}</span>
+              <kbd className="hidden rounded border border-white/25 px-1.5 font-sans text-xs text-white/80 lg:inline">N</kbd>
+            </button>
+          </div>
+        )}
 
         <nav aria-label={t.nav.main} className="overflow-x-auto px-4 py-3 lg:px-3 lg:pt-4">
           <ul className="flex gap-1 lg:flex-col lg:gap-0.5">
-            {NAV.map((n) => {
+            {NAV.filter((n) => (!n.roles || n.roles.includes(user.role)) && (!n.demo || DEMO)).map((n) => {
               const on = active(n.href);
               const Icon = n.icon;
               return (
@@ -211,7 +233,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         </main>
       </div>
 
-      {acting && <ActionPanel onClose={() => setActing(false)} />}
+      {acting && allowed.length > 0 && <ActionPanel key={JSON.stringify(acting)} init={acting} onClose={() => setActing(null)} />}
     </div>
   );
 }
