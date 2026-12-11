@@ -17,6 +17,7 @@ import {
 } from "@/components/icons";
 import { Lamp } from "@/components/ui";
 import { fill, useI18n } from "@/i18n";
+import { canUseTechnicalTools } from "@/api/roles";
 import { deptName, hospitalName } from "@/i18n/places";
 
 const CLINICAL = ["er_physician", "ward_physician", "surgeon", "obstetrician", "er_nurse", "ward_nurse", "midwife", "pharmacist"];
@@ -24,7 +25,7 @@ const WORKERS = [...CLINICAL, "admission_officer", "lab_technician", "lab_biolog
 const BEDSIDE = ["er_nurse", "ward_nurse", "midwife", "er_physician", "ward_physician", "obstetrician"];
 type NavKey = "worklist" | "patients" | "bedside" | "beds" | "shared" | "lookup" | "conflicts" | "review" | "report" | "poste" | "mission" | "members" | "audit" | "guide" | "demo";
 type GroupKey = "groupService" | "groupNetwork" | "groupManage" | "groupPc";
-interface NavItem { href: string; key: NavKey; icon: typeof IconTodo; roles?: string[]; demo?: boolean; everyoneInDemo?: boolean }
+interface NavItem { href: string; key: NavKey; icon: typeof IconTodo; roles?: string[]; demo?: boolean; technical?: boolean }
 
 /*
  * The rail is grouped by where the work happens: in this department, with the
@@ -54,21 +55,21 @@ const GROUPS: { key: GroupKey; items: NavItem[] }[] = [
     key: "groupManage",
     items: [
       { href: "/report/", key: "report", icon: IconReport, roles: ["hospital_manager", "admission_officer"] },
-      { href: "/mission/", key: "mission", icon: IconRadar, roles: ["hospital_manager"], everyoneInDemo: true },
-      { href: "/members/", key: "members", icon: IconBuildings, roles: ["hospital_manager", "admission_officer", "privacy_officer"] },
+      { href: "/mission/", key: "mission", icon: IconRadar, technical: true },
+      { href: "/members/", key: "members", icon: IconBuildings, technical: true },
     ],
   },
   {
     key: "groupPc",
     items: [
       { href: "/poste/", key: "poste", icon: IconNetwork },
-      { href: "/audit/", key: "audit", icon: IconLog },
+      { href: "/audit/", key: "audit", icon: IconLog, technical: true },
     ],
   },
 ];
 const EXTRA: NavItem[] = [
   { href: "/guide/", key: "guide", icon: IconHelp },
-  { href: "/demo/", key: "demo", icon: IconPlay, demo: true },
+  { href: "/demo/", key: "demo", icon: IconPlay, demo: true, technical: true },
 ];
 
 /**
@@ -88,7 +89,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const catalog = useCatalog();
   const showBeds = readable(catalog, user?.role).has("nabd:Pool");
-  const may = (n: NavItem) => !!user && (n.key !== "beds" || showBeds) && (!n.roles || n.roles.includes(user.role) || (!!n.everyoneInDemo && DEMO)) && (!n.demo || DEMO);
+  const may = (n: NavItem) => !!user && (n.key !== "beds" || showBeds) && (!n.roles || n.roles.includes(user.role)) && (!n.technical || canUseTechnicalTools(user.role)) && (!n.demo || DEMO);
   const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter(may) })).filter((g) => g.items.length > 0);
   const extra = EXTRA.filter(may);
   const sees = (k: NavKey) => groups.some((g) => g.items.some((n) => n.key === k));

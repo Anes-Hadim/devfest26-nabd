@@ -23,6 +23,8 @@ const S = {
   beds: { fr: "Lits", ar: "الأسرة" },
   stock: { fr: "Stock", ar: "المخزون" },
   orders: { fr: "Demandes en attente", ar: "طلبات معلقة" },
+  noBeds: { fr: "Aucun lit enregistré.", ar: "لا أسرّة مسجلة." },
+  noStock: { fr: "Aucun stock enregistré.", ar: "لا مخزون مسجل." },
   noOrders: { fr: "Aucune demande en attente.", ar: "لا طلبات منتظرة." },
   overdue: { fr: "{n} déclaration(s) à l'état civil en retard sur le délai légal.", ar: "{n} تصريح(ات) للحالة المدنية متأخرة عن الأجل القانوني." },
   stale: { fr: "Chiffres incomplets : sans nouvelles de {list}.", ar: "أرقام غير كاملة: لا أخبار من {list}." },
@@ -121,42 +123,50 @@ export default function Report() {
               </dl>
             </Tab>
 
-            <Tab sheet id="beds" label={tr("beds")}>
-              <ul className="divide-y divide-line">
-                {d.beds.map((b) => (
-                  <li key={b.pool} className="px-5 py-3">
-                    <div className="flex items-baseline justify-between gap-3 text-sm">
-                      <span className="font-medium">
-                        {POOLS[b.pool]?.[lang] ?? b.pool} <span className="font-normal text-ink-soft">· {deptName(b.owner, lang)}</span>
-                      </span>
-                      <span className="num">
-                        {b.occupied} / {b.total}
-                      </span>
-                    </div>
-                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-line">
-                      <div
-                        className={`h-full rounded-full ${b.occupied / Math.max(1, b.total) > 0.85 ? "bg-alert" : "bg-sign"}`}
-                        style={{ width: `${(100 * b.occupied) / Math.max(1, b.total)}%` }}
-                      />
-                    </div>
-                  </li>
-                ))}
-              </ul>
+            <Tab sheet={d.beds.length > 0} id="beds" label={tr("beds")}>
+              {d.beds.length === 0 ? (
+                <Empty>{tr("noBeds")}</Empty>
+              ) : (
+                <ul className="divide-y divide-line">
+                  {d.beds.map((b) => (
+                    <li key={b.pool} className="px-5 py-3">
+                      <div className="flex items-baseline justify-between gap-3 text-sm">
+                        <span className="font-medium">
+                          {POOLS[b.pool]?.[lang] ?? b.pool} <span className="font-normal text-ink-soft">· {deptName(b.owner, lang)}</span>
+                        </span>
+                        <span className="num">
+                          {b.occupied} / {b.total}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-line">
+                        <div
+                          className={`h-full rounded-full ${b.occupied / Math.max(1, b.total) > 0.85 ? "bg-alert" : "bg-sign"}`}
+                          style={{ width: `${(100 * b.occupied) / Math.max(1, b.total)}%` }}
+                        />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </Tab>
-            <Tab sheet id="stock" label={tr("stock")}>
-              <ul className="divide-y divide-line">
-                {d.stock.map((s) => (
-                  <li key={s.item} className="flex flex-wrap items-baseline justify-between gap-3 px-5 py-3 text-sm">
-                    <span className="font-medium">
-                      {term(s.item, lang)} <span className="font-normal text-ink-soft">· {deptName(s.owner, lang)}</span>
-                    </span>
-                    <span className="text-ink-soft">
-                      <span className="num font-semibold text-ink">{s.in_store}</span> {tr("inStore")} · <span className="num">{s.reserved_in_departments}</span>{" "}
-                      {tr("reserved")}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+            <Tab sheet={d.stock.length > 0} id="stock" label={tr("stock")}>
+              {d.stock.length === 0 ? (
+                <Empty>{tr("noStock")}</Empty>
+              ) : (
+                <ul className="divide-y divide-line">
+                  {d.stock.map((s) => (
+                    <li key={s.item} className="flex flex-wrap items-baseline justify-between gap-3 px-5 py-3 text-sm">
+                      <span className="font-medium">
+                        {term(s.item, lang)} <span className="font-normal text-ink-soft">· {deptName(s.owner, lang)}</span>
+                      </span>
+                      <span className="text-ink-soft">
+                        <span className="num font-semibold text-ink">{s.in_store}</span> {tr("inStore")} ·{" "}
+                        <span className="num">{s.reserved_in_departments}</span> {tr("reserved")}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </Tab>
             <Tab sheet id="orders" label={tr("orders")} count={Object.keys(d.open_orders_by_department).length}>
               {Object.keys(d.open_orders_by_department).length === 0 ? (

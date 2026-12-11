@@ -5,6 +5,7 @@ import { Tab, Tabs } from "@/components/Tabs";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, control, CONTROL_URL, type Service } from "@/api/client";
 import { SCENARIOS, type Scenario } from "@/demoScenarios";
+import DetailRow from "@/components/DetailRow";
 import AppShell from "@/components/AppShell";
 import { Button, PageHeader, Tag } from "@/components/ui";
 import { useI18n } from "@/i18n";
@@ -15,6 +16,7 @@ const S = {
   title: { fr: "Démonstration : provoquer des pannes", ar: "العرض: إحداث أعطال" },
   down: { fr: "Le module de démonstration n'est pas lancé. Sur la machine de démo, lancez :", ar: "وحدة العرض غير مشغلة. على جهاز العرض شغلوا:" },
   key: { fr: "Clé d'administration", ar: "مفتاح الإدارة" },
+  configure: { fr: "Configurer", ar: "إعداد" },
   scenarios: { fr: "Scénarios", ar: "السيناريوهات" },
   services: { fr: "État de toutes les machines", ar: "حالة كل الأجهزة" },
   running: { fr: "En cours…", ar: "جار التنفيذ…" },
@@ -89,7 +91,8 @@ export default function Demo() {
   };
 
   const depts = (items ?? []).filter((i) => i.kind === "department").map((i) => i.name);
-  const stateLabel = (i: Service) => (i.state === "up" ? tr("up") : i.state === "isolated" ? tr("isolated") : i.state === "frozen" ? tr("frozen") : tr("stopped"));
+  const stateLabel = (i: Service) =>
+    i.state === "up" ? tr("up") : i.state === "isolated" ? tr("isolated") : i.state === "frozen" ? tr("frozen") : tr("stopped");
   const dot = (i: Service) => (i.state === "up" ? "bg-lamp-ok" : i.state === "isolated" || i.state === "frozen" ? "bg-lamp-warn" : "bg-lamp-stop");
   const nameOf = (n: string) => {
     const [h, d] = n.split("/");
@@ -126,16 +129,15 @@ export default function Demo() {
               />
             </div>
             <ol className="divide-y divide-line border-t border-line">
-              {SCENARIOS.map((s, n) => (
-                <li key={s.id} className="grid items-center gap-x-6 gap-y-3 px-5 py-4 lg:grid-cols-2">
-                  <div className="min-w-0">
-                    <p className="text-base font-semibold">
-                      <span className="num me-2 text-ink-faint">{n + 1}</span>
-                      {s.title[lang]}
-                    </p>
-                    <p className="mt-1 text-sm text-ink-soft">{s.what[lang]}</p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+              {SCENARIOS.map((s) => (
+                <DetailRow
+                  key={s.id}
+                  title={s.title[lang]}
+                  action={tr("configure")}
+                  summary={log?.id === s.id && <Tag tone={log.ok ? "ok" : "alert"}>{log.ok ? tr("ok") : tr("failed")}</Tag>}
+                >
+                  <p className="mb-4 text-sm text-ink-soft">{s.what[lang]}</p>
+                  <div className="flex flex-wrap items-center justify-end gap-2">
                     {s.pick && (
                       <select
                         aria-label={s.pick === "department" ? tr("department") : tr("hospital")}
@@ -160,7 +162,7 @@ export default function Demo() {
                     )}
                   </div>
                   {log?.id === s.id && (
-                    <div className="lg:col-span-2">
+                    <div className="mt-4">
                       <p className="mb-1 text-xs font-semibold">
                         <Tag tone={log.ok ? "ok" : "alert"}>{log.ok ? tr("ok") : tr("failed")}</Tag> <span className="ms-1 text-ink-soft">{tr("output")}</span>
                       </p>
@@ -169,7 +171,7 @@ export default function Demo() {
                       </pre>
                     </div>
                   )}
-                </li>
+                </DetailRow>
               ))}
             </ol>
           </Tab>

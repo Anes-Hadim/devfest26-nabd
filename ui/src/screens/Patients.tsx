@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { displayName, identifier, maskNin, names, updatedMs } from "@/api/fhir";
+import { ageParts, displayName, identifier, maskNin, names, updatedMs } from "@/api/fhir";
 import { usePatients } from "@/api/usePatients";
 import PatientDirectory from "@/components/Duplicates";
 import AppShell from "@/components/AppShell";
@@ -10,7 +10,6 @@ import { Empty, LoadState, PageHeader } from "@/components/ui";
 import { fill, useI18n } from "@/i18n";
 import { useFormat } from "@/i18n/format";
 import { deptName } from "@/i18n/places";
-import { useAge } from "@/screens/Worklist";
 
 /** Accents and case do not matter when searching: "benali" finds "Benali", "medjber" finds "Medjbèr". */
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -18,7 +17,6 @@ const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCas
 function Content() {
   const { t, lang } = useI18n();
   const fmt = useFormat();
-  const age = useAge();
   const { data, error, loading, reload, byId } = usePatients(20000);
   const [q, setQ] = useState("");
 
@@ -94,6 +92,9 @@ function Content() {
                     <th scope="col" className="px-3 py-3 text-start font-normal">
                       {t.patients.colAge}
                     </th>
+                    <th scope="col" className="px-3 py-3 text-start font-normal">
+                      {t.patients.colSex}
+                    </th>
                     <th scope="col" className="hidden px-3 py-3 text-start font-normal md:table-cell">
                       {t.patients.colBorn}
                     </th>
@@ -103,7 +104,7 @@ function Content() {
                     <th scope="col" className="hidden px-3 py-3 text-start font-normal lg:table-cell">
                       {t.patients.colOwner}
                     </th>
-                    <th scope="col" className="px-5 py-3 text-end font-normal">
+                    <th scope="col" className="hidden px-5 py-3 text-end font-normal sm:table-cell">
                       {t.patients.colUpdated}
                     </th>
                   </tr>
@@ -111,6 +112,7 @@ function Content() {
                 <tbody className="divide-y divide-line">
                   {rows.map(({ resource: p, freshness: f }) => {
                     const up = updatedMs(p);
+                    const age = ageParts(p.birthDate);
                     return (
                       <tr key={p.id} className="group relative transition-colors hover:bg-hover">
                         <td className="px-5 py-3.5">
@@ -118,7 +120,10 @@ function Content() {
                             {displayName(p)}
                           </Link>
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3.5 text-ink-soft">{[age(p.birthDate), sex(p.gender)].filter(Boolean).join(t.listSep)}</td>
+                        <td className="num whitespace-nowrap px-3 py-3.5 text-ink-soft">
+                          {age ? age.unit === "years" ? age.n : fill(t.common[age.unit], { n: age.n }) : "—"}
+                        </td>
+                        <td className="px-3 py-3.5 text-ink-soft">{sex(p.gender) || "—"}</td>
                         <td className="hidden px-3 py-3.5 tabular-nums text-ink-soft md:table-cell">{p.birthDate ? fmt.date(p.birthDate) : ""}</td>
                         <td dir="ltr" className="hidden px-3 py-3.5 text-start tabular-nums text-ink-soft lg:table-cell">
                           {maskNin(identifier(p, "urn:dz:nin"))}
@@ -126,7 +131,7 @@ function Content() {
                         <td className={`hidden px-3 py-3.5 lg:table-cell ${f.stale ? "font-semibold text-amber-ink" : "text-ink-soft"}`}>
                           {deptName(f.owner, lang)}
                         </td>
-                        <td className="num whitespace-nowrap px-5 py-3.5 text-end text-xs text-ink-soft">{up ? fmt.ago(up) : ""}</td>
+                        <td className="num hidden whitespace-nowrap px-5 py-3.5 text-end text-xs text-ink-soft sm:table-cell">{up ? fmt.ago(up) : ""}</td>
                       </tr>
                     );
                   })}

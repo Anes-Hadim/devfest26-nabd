@@ -4,15 +4,15 @@ import { useMemo, useState } from "react";
 import { api } from "@/api/client";
 import type { AuditRow } from "@/api/types";
 import { usePoll } from "@/api/usePoll";
+import DetailRow from "@/components/DetailRow";
 import AppShell from "@/components/AppShell";
-import { Empty, LoadState, PageHeader } from "@/components/ui";
+import { Empty, LoadState, PageHeader, Tag } from "@/components/ui";
 import { fill, useI18n } from "@/i18n";
 import { useFormat } from "@/i18n/format";
 import { opLabel, typeLabel } from "@/i18n/operations";
 import { DEPARTMENT_NAMES, deptName } from "@/i18n/places";
 
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-const short = (h: string) => `${h.slice(0, 4)}…${h.slice(-4)}`;
 type Outcome = "ok" | "denied" | "rejected";
 const outcomeOf = (o: string): Outcome => (o.startsWith("denied") ? "denied" : o.startsWith("rejected") ? "rejected" : "ok");
 
@@ -72,7 +72,11 @@ function Content() {
                 strokeLinecap="round"
                 strokeLinejoin="round"
               >
-                {v.ok ? <path d="M20 6 9 17l-5-5" /> : <path d="M12 8v5m0 3.5v.5M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />}
+                {v.ok ? (
+                  <path d="M20 6 9 17l-5-5" />
+                ) : (
+                  <path d="M12 8v5m0 3.5v.5M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+                )}
               </svg>
               {v.ok ? fill(t.audit.intact, { n: fmt.num(v.checked) }) : fill(t.audit.broken, { n: v.broken_at ?? "?" })}
             </p>
@@ -129,61 +133,62 @@ function Content() {
           {rows.length === 0 ? (
             <Empty>{t.audit.empty}</Empty>
           ) : (
-            <table className="w-full min-w-[46rem] text-sm">
-              <thead className="border-b border-line text-xs text-ink-soft">
-                <tr>
-                  <th scope="col" className="px-5 py-3 text-start font-normal">
-                    {t.audit.colTime}
-                  </th>
-                  <th scope="col" className="px-3 py-3 text-start font-normal">
-                    {t.audit.colWho}
-                  </th>
-                  <th scope="col" className="px-3 py-3 text-start font-normal">
-                    {t.audit.colAction}
-                  </th>
-                  <th scope="col" className="px-3 py-3 text-start font-normal">
-                    {t.audit.colTarget}
-                  </th>
-                  <th scope="col" className="px-3 py-3 text-start font-normal">
-                    {t.audit.colOutcome}
-                  </th>
-                  <th scope="col" className="hidden px-5 py-3 text-end font-normal xl:table-cell">
-                    #
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {rows.map((r) => {
-                  const o = outcomeOf(r.outcome);
-                  const ms = r.ts * 1000;
-                  return (
-                    <tr key={r.seq} className={o === "denied" ? "bg-alert-tint/70" : o === "rejected" ? "bg-amber-tint/70" : ""}>
-                      <td className="num whitespace-nowrap px-5 py-2.5 text-xs text-ink-soft">
-                        {new Date(ms).toDateString() === today ? fmt.time(ms) : fmt.dateTime(ms)}
-                      </td>
-                      <td className="px-3 py-3">
-                        <span className="block font-medium">{t.roles[r.role] ?? r.role}</span>
-                        <span dir="ltr" className="block text-xs text-ink-faint">
-                          {r.user_id}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3">{action(r.action)}</td>
-                      <td className="max-w-[18rem] truncate px-3 py-2.5 text-xs text-ink-soft" title={r.target}>
-                        {target(r.target)}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-3">
-                        <span className={o === "ok" ? "text-ink-soft" : o === "denied" ? "font-semibold text-alert" : "font-semibold text-amber-ink"}>
-                          {t.audit[o]}
-                        </span>
-                      </td>
-                      <td className="num hidden px-5 py-2.5 text-end text-xs text-ink-faint xl:table-cell" title={r.hash}>
-                        {r.seq} <span dir="ltr">{short(r.hash)}</span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <ul className="divide-y divide-line">
+              {rows.map((r) => {
+                const o = outcomeOf(r.outcome);
+                const ms = r.ts * 1000;
+                const title = action(r.action);
+                const role = t.roles[r.role] ?? r.role;
+                return (
+                  <DetailRow
+                    key={r.seq}
+                    title={title}
+                    subtitle={
+                      <>
+                        {role} · <span className="num">{new Date(ms).toDateString() === today ? fmt.time(ms) : fmt.dateTime(ms)}</span>
+                      </>
+                    }
+                    summary={o !== "ok" && <Tag tone={o === "denied" ? "alert" : "warn"}>{t.audit[o]}</Tag>}
+                  >
+                    <dl className="grid grid-cols-[minmax(5rem,max-content)_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+                      <dt className="text-ink-soft">{t.audit.colTime}</dt>
+                      <dd className="num">{fmt.dateTime(ms)}</dd>
+                      <dt className="text-ink-soft">{t.audit.colWho}</dt>
+                      <dd>
+                        {role} · <bdi dir="ltr">{r.user_id}</bdi>
+                      </dd>
+                      <dt className="text-ink-soft">{t.audit.colTarget}</dt>
+                      <dd className="break-all">{target(r.target)}</dd>
+                      <dt className="text-ink-soft">{t.audit.colOutcome}</dt>
+                      <dd>
+                        <Tag tone={o === "denied" ? "alert" : o === "rejected" ? "warn" : "ok"}>{t.audit[o]}</Tag>
+                      </dd>
+                    </dl>
+                    <details className="mt-4 border-t border-line pt-2 text-sm">
+                      <summary className="cursor-pointer py-1 font-medium text-sign">{t.audit.details}</summary>
+                      <dl className="mt-2 space-y-2">
+                        <div>
+                          <dt className="text-xs text-ink-soft">#</dt>
+                          <dd className="num">{r.seq}</dd>
+                        </div>
+                        {[
+                          [t.audit.hash, r.hash],
+                          [t.audit.prevHash, r.prev_hash],
+                          [t.audit.colOutcome, r.outcome],
+                        ].map(([label, value]) => (
+                          <div key={label}>
+                            <dt className="text-xs text-ink-soft">{label}</dt>
+                            <dd className="num break-all">
+                              <bdi dir="ltr">{value}</bdi>
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </details>
+                  </DetailRow>
+                );
+              })}
+            </ul>
           )}
         </div>
       )}

@@ -2,13 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ApiError, shared, Unreachable, type Identity, type InboxItem } from "@/api/client";
+import { ApiError, shared, type Identity, type InboxItem } from "@/api/client";
 import { hlcMs } from "@/api/fhir";
-import { usePoll } from "@/api/usePoll";
+import { useInbox } from "@/api/useInbox";
 import { useNodeStatus } from "@/api/useNodeStatus";
 import { useAuth } from "@/auth/AuthContext";
 import AppShell from "@/components/AppShell";
-import { IconSearch } from "@/components/icons";
+import { IconChevron, IconSearch } from "@/components/icons";
 import { Button, Empty, LoadState, PageHeader, Section, Tag } from "@/components/ui";
 import { useI18n } from "@/i18n";
 import { useFormat } from "@/i18n/format";
@@ -17,53 +17,51 @@ import { SharedRecord } from "@/screens/Shared";
 
 type L = { fr: string; ar: string };
 const S = {
-  title: { fr: "Dossiers d'un patient dans le réseau", ar: "ملفات مريض في الشبكة" },
+  title: { fr: "Dossiers réseau", ar: "ملفات الشبكة" },
   search: { fr: "Numéro réseau du patient", ar: "رقم الشبكة للمريض" },
   go: { fr: "Rechercher", ar: "بحث" },
-  known: { fr: "Patients déjà vus par cet hôpital", ar: "مرضى سبق أن رآهم هذا المستشفى" },
+  known: { fr: "Dossiers partagés", ar: "الملفات المشتركة" },
+  sharedFile: { fr: "Dossier partagé", ar: "ملف مشترك" },
   knownEmpty: { fr: "Aucun dossier partagé avec cet hôpital pour l'instant.", ar: "لا ملفات مشتركة مع هذا المستشفى حاليا." },
   result: { fr: "Dossiers de ce patient", ar: "ملفات هذا المريض" },
   where: { fr: "Présent dans {n} hôpital(aux)", ar: "موجود في {n} مستشفى" },
   notFound: { fr: "Aucun patient avec ce numéro dans le réseau.", ar: "لا يوجد مريض بهذا الرقم في الشبكة." },
-  merged: { fr: "Ce numéro a été réuni avec {g} : voici la fiche commune.", ar: "تم توحيد هذا الرقم مع {g}: هذه هي البطاقة المشتركة." },
-  notShared: {
-    fr: "Pas partagé avec votre hôpital : seule une urgence vitale permet de l'ouvrir, et elle sera examinée.",
-    ar: "غير مشترك مع مستشفاكم: وحدها حالة الاستعجال الحيوي تسمح بفتحه، وستتم مراجعتها.",
+  merged: { fr: "Voici le dossier commun après fusion.", ar: "هذا هو الملف الموحد بعد الدمج." },
+  gwDown: {
+    fr: "La passerelle de l'hôpital ne répond pas. Le travail dans les services continue normalement.",
+    ar: "بوابة المستشفى لا تستجيب. يستمر العمل في المصالح بشكل عادي.",
   },
-  ours: { fr: "Écrit par votre hôpital", ar: "كتبه مستشفاكم" },
-  records: { fr: "{n} dossier(s)", ar: "{n} ملف(ات)" },
-  gwDown: { fr: "La passerelle de l'hôpital ne répond pas. Le travail dans les services continue normalement.", ar: "بوابة المستشفى لا تستجيب. يستمر العمل في المصالح بشكل عادي." },
 } satisfies Record<string, L>;
 const fillL = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ""));
 
 export default function Lookup() {
   const { lang } = useI18n();
-  const tr = (k: keyof typeof S, v: Record<string, string | number> = {}) => fillL(S[k][lang], v);
   const fmt = useFormat();
+  const tr = (k: keyof typeof S, v: Record<string, string | number> = {}) => fillL(S[k][lang], v);
   const { token, user } = useAuth();
   const { status } = useNodeStatus(15000);
   const here = status?.hospital ?? user?.hospital ?? "";
   const params = useSearchParams();
-  const [q, setQ] = useState(params.get("gpid") ?? "");
+  const [q, setQ] = useState("");
   const [asked, setAsked] = useState(params.get("gpid") ?? "");
   const [found, setFound] = useState<Identity | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
-  const inbox = usePoll((tok) => shared.inbox(tok), [], 15000);
+  const inbox = useInbox(15000);
 
   const byRecord = useMemo(() => new Map((inbox.data?.items ?? []).map((i) => [i.record_id, i])), [inbox.data]);
   // one row per network patient this hospital has seen, newest first
   const known = useMemo(() => {
-    const m = new Map<string, { gpid: string; origins: Set<string>; n: number; ts: number }>();
+    const m = new Map<string, { gpid: string; origins: Set<string>; name?: string; ts: number }>();
     for (const it of inbox.data?.items ?? []) {
-      const k = m.get(it.gpid) ?? { gpid: it.gpid, origins: new Set<string>(), n: 0, ts: 0 };
+      const k = m.get(it.gpid) ?? { gpid: it.gpid, origins: new Set<string>(), name: undefined, ts: 0 };
       k.origins.add(it.origin);
-      k.n += 1;
+      k.name ??= inbox.names.get(it.record_id);
       k.ts = Math.max(k.ts, hlcMs(it.ts) ?? 0);
       m.set(it.gpid, k);
     }
     return [...m.values()].sort((a, b) => b.ts - a.ts);
-  }, [inbox.data]);
+  }, [inbox.data, inbox.names]);
 
   useEffect(() => {
     const g = asked.trim();
@@ -121,10 +119,15 @@ export default function Lookup() {
         </div>
       </form>
 
-      {inbox.error instanceof Unreachable ? (
-        <p className="rounded-md bg-amber-tint px-4 py-3 text-sm text-amber-ink">{tr("gwDown")}</p>
+      {!inbox.data ? (
+        <LoadState error={inbox.error} loading={inbox.loading} onRetry={inbox.reload} />
       ) : (
         <div>
+          {inbox.error instanceof Error && (
+            <p role="alert" className="mb-3 text-sm text-amber-ink">
+              {tr("gwDown")}
+            </p>
+          )}
           {!asked ? (
             <Section title={tr("known")} count={known.length}>
               {known.length === 0 ? (
@@ -137,19 +140,18 @@ export default function Lookup() {
                         <button
                           type="button"
                           onClick={() => {
-                            setQ(k.gpid);
                             setAsked(k.gpid);
                           }}
-                          className="block w-full px-4 py-3 text-start transition-colors hover:bg-hover"
+                          className="flex min-h-14 w-full items-center justify-between gap-3 px-5 py-3 text-start text-sm transition-colors hover:bg-hover"
                         >
-                          <span className="block text-sm font-semibold">{[...k.origins].map((o) => hospitalName(o, lang)).join(" + ")}</span>
-                          <span className="num block text-xs text-ink-faint" dir="ltr">
-                            {k.gpid}
+                          <span className="min-w-0">
+                            <span className="block font-semibold">{k.name || tr("sharedFile")}</span>
+                            <span className="block text-xs text-ink-soft">
+                              {[...k.origins].map((o) => hospitalName(o, lang)).join(" · ")}
+                              {k.ts > 0 && <> · {fmt.dateTime(k.ts)}</>}
+                            </span>
                           </span>
-                          <span className="mt-0.5 block text-xs text-ink-soft">
-                            {tr("records", { n: k.n })}
-                            {k.ts > 0 && <span className="num"> · {fmt.ago(k.ts)}</span>}
-                          </span>
+                          <IconChevron size={16} className="shrink-0 text-ink-faint rtl:-scale-x-100" />
                         </button>
                       </li>
                     );
@@ -183,18 +185,13 @@ export default function Lookup() {
                 )
               ) : found ? (
                 <Section
-                  title={tr("result")}
+                  title={known.find((k) => k.gpid === found.gpid)?.name || tr("result")}
                   count={found.records.length}
                   action={<span className="text-sm text-ink-soft">{tr("where", { n: origins.length })}</span>}
                 >
-                  {found.gpid !== asked.trim() && (
-                    <p className="border-b border-line bg-sign-tint px-5 py-2.5 text-sm text-sign">{tr("merged", { g: found.gpid })}</p>
-                  )}
+                  {found.gpid !== asked.trim() && <p className="border-b border-line bg-sign-tint px-5 py-2.5 text-sm text-sign">{tr("merged")}</p>}
                   {/* the identity: which hospitals hold something, as a strip of places */}
                   <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-3">
-                    <span className="num text-sm font-semibold" dir="ltr">
-                      {found.gpid}
-                    </span>
                     {origins.map((o) => (
                       <Tag key={o} tone={o === here ? "ok" : "neutral"}>
                         {hospitalName(o, lang)}
@@ -206,22 +203,13 @@ export default function Lookup() {
                       const row = asRow(r);
                       const sharedWithUs = byRecord.has(r.record_id);
                       return (
-                        <li key={r.record_id}>
-                          {r.origin === here ? (
-                            <div className="px-5 py-4">
-                              <p className="text-xs text-ink-soft">{tr("ours")}</p>
-                              <p className="mt-0.5 text-base font-semibold">{row.summary ?? hospitalName(r.origin, lang)}</p>
-                              <p className="num mt-0.5 text-xs text-ink-faint" dir="ltr">
-                                {r.record_id} · v{r.version}
-                              </p>
-                            </div>
-                          ) : (
-                            <ul>
-                              <SharedRecord it={row} incoming />
-                              {!sharedWithUs && <p className="-mt-2 px-5 pb-4 text-sm text-amber-ink">{tr("notShared")}</p>}
-                            </ul>
-                          )}
-                        </li>
+                        <SharedRecord
+                          key={`${r.record_id}-${r.version}`}
+                          it={row}
+                          incoming={r.origin !== here}
+                          person={inbox.localPatients.get(r.record_id)}
+                          listed={sharedWithUs}
+                        />
                       );
                     })}
                   </ul>
