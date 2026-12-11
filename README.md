@@ -4,7 +4,7 @@
 
 When the network, a department or a whole hospital goes down, Algerian hospitals fall back to paper and phone calls, and records stop following the patient. Nabd keeps every department of a hospital working on its own. Hospitals share patient files as equal peers with no central server, and no one can read a shared record without first leaving an audit entry that every hospital holds.
 
-> Solution document: [docs/solution/Nabd-solution.pdf](docs/solution/Nabd-solution.pdf) (3 pages) · Video: _link_ · Synthetic data only, never real patients.
+> Solution document: [PDF](docs/solution/Nabd-solution.pdf) (4 pages) · [editable Word / Google Docs version](docs/solution/Nabd-solution.docx) · Video: _link_ · Synthetic data only, never real patients.
 
 ## Architecture
 
@@ -228,7 +228,7 @@ tests/                   unit tests, no network needed
 | Legal rules checked by the team: consent and refusal (Law 18-11 art. 343–344), birth deadline counting (Ordonnance 70-20 art. 61 as amended by Law 14-08) | ✅ enforced and tested |
 | Clean install from a fresh clone, following only this README (venv, install, demo, tests) | ✅ passed on macOS, 2026-12-11; to repeat on Linux and Windows by a teammate |
 | Staff UI (FR/AR) + mission-control dashboard | ✅ |
-| Solution document ([PDF](docs/solution/Nabd-solution.pdf), [HTML source](docs/solution/solution.html)) | ✅ to be read and reworded by every teammate |
+| Solution document ([PDF](docs/solution/Nabd-solution.pdf), [editable .docx](docs/solution/Nabd-solution.docx), [diagram sources](docs/solution/diagrams)) | ✅ to be read and reworded by every teammate |
 | Video | ⏳ |
 | Backup/restore with drill, troubleshooting, security audit (peer network part) | ✅ |
 | Break-glass review, per-hospital key generation, architecture diagram, frozen API for the UI | ✅ |
