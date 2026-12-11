@@ -49,6 +49,12 @@ export function setNodeUrl(url: string) {
 
 export const nodeRef = (url = nodeUrl()) => NODES.find((n) => n.url === url || url.endsWith(n.url.split(":").pop()!));
 
+/** Address the BROWSER uses for a hospital's gateway. The network's own address (genesis
+ *  `http`) may be a name only the hospitals resolve, e.g. gw-h-a:8201 under Docker. */
+export function gatewayFor(org: string, advertised?: string | null): string {
+  return GATEWAYS[org] ?? advertised ?? "";
+}
+
 export function gatewayUrl(): string {
   const pinned = process.env.NEXT_PUBLIC_GATEWAY_URL?.replace(/\/$/, "");
   if (pinned) return pinned;

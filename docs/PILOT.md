@@ -119,6 +119,5 @@ Not tested yet: a Raspberry Pi per department (expected to work given the memory
 | One gateway per hospital | Sharing pauses while it is down | Hospital IT: keep a spare PC ready |
 | Adding a voting hospital needs a planned restart | Short pause in sharing | The member hospitals' directors |
 | The local audit chain is not anchored elsewhere | Rewriting the whole file is not detected | Privacy officer; later, anchor its head in the shared log |
-| Staff UI not finished | — | Our team (in progress) |
 | Raspberry Pi and offline installation not tested | — | Our team, during the equipment survey |
 | Assumptions A1–A12 in `docs/OPERATIONS.md` | Workflows that differ from the pilot hospital's | Our team with the pilot hospital's department heads |
