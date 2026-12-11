@@ -158,7 +158,40 @@ export interface BreakGlass {
 }
 export interface LogEntry { height: number; kind: string; org: string; author: { user_id: string; role: string } | null; status: string; reason: string | null; hash: string; target: string | null }
 
+/** Two versions of one shared record, or one person registered twice while hospitals were cut off. */
+export type Dispute =
+  | { type: "record"; record_id: string; current: number; candidate: number }
+  | { type: "identity"; gpids: string[]; by: string };
+export interface Identity { gpid: string; records: { record_id: string; origin: string; version: number }[] }
+export interface MemberFull extends Member { approvals?: string[] }
+
+/** Admin calls on a gateway (the admin key, never a staff session). */
+async function gwAdmin<T>(admin: string, path: string, body: unknown): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(`${gatewayUrl()}${path}`, {
+      method: "POST", headers: { "Content-Type": "application/json", "X-Nabd-Admin": admin }, body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Unreachable(path);
+  }
+  if (!r.ok) throw new ApiError(r.status, (await r.json().catch(() => ({})))?.detail ?? r.statusText);
+  return (await r.json()) as T;
+}
+
+export const network = {
+  propose: (admin: string, m: { org: string; name: string; sign_pub: string; box_pub: string; http?: string | null; voting: false; scope: { put: string[] } }) =>
+    gwAdmin<{ status: string; reason?: string }>(admin, "/members/propose", m),
+  approve: (admin: string, org: string) => gwAdmin<{ status: string; reason?: string }>(admin, "/members/approve", { org }),
+};
+
 export const shared = {
+  disputes: (tok: string) => gwAuth<{ items: Dispute[] }>(tok, "/index/disputes"),
+  identity: (tok: string, gpid: string) => gwAuth<Identity>(tok, `/index/patients/${encodeURIComponent(gpid)}`),
+  merge: (tok: string, keep: string, merge: string) =>
+    gwAuth<{ status: string; reason?: string }>(tok, "/identity/merge", { method: "POST", body: JSON.stringify({ keep, merge }) }),
+  resolve: (tok: string, record: string, version: number) =>
+    gwAuth<{ status: string; reason?: string }>(tok, `/records/${encodeURIComponent(record)}/resolve`, { method: "POST", body: JSON.stringify({ version }) }),
   inbox: (tok: string) => gwAuth<{ items: InboxItem[] }>(tok, "/index/inbox"),
   accept: (tok: string, record: string) => gwAuth<Accepted>(tok, `/referrals/${encodeURIComponent(record)}/accept`, { method: "POST" }),
   access: (tok: string, record: string, purpose: string) =>
@@ -203,9 +236,12 @@ export const control = {
 
 export const gateway = {
   status: (base = gatewayUrl()) => gw<GatewayStatus>(base, "/status"),
-  members: () => gw<Record<string, Member>>(gatewayUrl(), "/index/members"),
+  members: (base = gatewayUrl()) => gw<Record<string, Member>>(base, "/index/members"),
   metrics: (limit = 20) => gw<{ items: Metric[] }>(gatewayUrl(), `/metrics?limit=${limit}`),
 };
+
+/** Any department node's public status, by address (mission control reads all of them). */
+export const nodeStatusAt = (url: string) => gw<NodeStatus>(url, "/status", 1800);
 
 export const api = {
   /** One endpoint for every operation (docs/API.md). `command_id` makes a double click safe. */
