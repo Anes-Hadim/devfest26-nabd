@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, control, CONTROL_URL, type Service } from "@/api/client";
 import AppShell from "@/components/AppShell";
 import { Button, PageHeader, Section, Tag } from "@/components/ui";
+import NetworkMap from "@/components/NetworkMap";
 import { useI18n } from "@/i18n";
 import { deptName, hospitalName } from "@/i18n/places";
 
@@ -19,7 +20,11 @@ const S = {
   keyHelp: { fr: "Valeur de NABD_ADMIN_TOKEN (admin-dev par défaut).", ar: "قيمة NABD_ADMIN_TOKEN (admin-dev افتراضيا)." },
   scenarios: { fr: "Scénarios", ar: "السيناريوهات" },
   watch: { fr: "À regarder", ar: "ما يجب ملاحظته" },
-  services: { fr: "État de toutes les machines", ar: "حالة كل الأجهزة" },
+  monitor: { fr: "Moniteur du réseau", ar: "مراقب الشبكة" },
+  monitorHelp: {
+    fr: "Toutes les machines, mises à jour toutes les 2 secondes. Chaque hôpital a son réseau local ; seules les passerelles se parlent entre hôpitaux.",
+    ar: "كل الأجهزة، تحدث كل ثانيتين. لكل مستشفى شبكته المحلية؛ البوابات وحدها تتصل بين المستشفيات.",
+  },
   running: { fr: "En cours…", ar: "جار التنفيذ…" },
   ok: { fr: "Fait", ar: "تم" },
   failed: { fr: "Échec", ar: "فشل" },
@@ -144,7 +149,7 @@ export default function Demo() {
   }, []);
   useEffect(() => {
     refresh();
-    const t = setInterval(refresh, 3000);
+    const t = setInterval(refresh, 2000);
     return () => clearInterval(t);
   }, [refresh]);
 
@@ -178,8 +183,6 @@ export default function Demo() {
   };
 
   const depts = (items ?? []).filter((i) => i.kind === "department").map((i) => i.name);
-  const stateLabel = (i: Service) => (i.state === "up" ? tr("up") : i.state === "isolated" ? tr("isolated") : i.state === "frozen" ? tr("frozen") : tr("stopped"));
-  const dot = (i: Service) => (i.state === "up" ? "bg-lamp-ok" : i.state === "isolated" || i.state === "frozen" ? "bg-lamp-warn" : "bg-lamp-stop");
   const nameOf = (n: string) => {
     const [h, d] = n.split("/");
     return `${hospitalName(h, lang)} · ${deptName(d, lang)}`;
@@ -196,6 +199,10 @@ export default function Demo() {
         </div>
       ) : (
         <div className="space-y-10">
+          <Section title={tr("monitor")} help={tr("monitorHelp")} sheet={false}>
+            {items && <NetworkMap items={items} />}
+          </Section>
+
           <div className="max-w-sm">
             <label htmlFor="admin" className="mb-1 block text-sm font-medium">{tr("key")}</label>
             <input id="admin" type="password" value={admin} onChange={(e) => setAdmin(e.target.value)} dir="ltr"
@@ -247,27 +254,7 @@ export default function Demo() {
             </ol>
           </Section>
 
-          <Section title={tr("services")} count={items?.length}>
-            <ul className="grid divide-y divide-line sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-3">
-              {(items ?? []).map((i) => {
-                const raft = (i.status as { raft?: { state?: string } } | null)?.raft;
-                const pend = (i.status as { outbox_pending?: number } | null)?.outbox_pending;
-                return (
-                  <li key={i.name} className="flex items-center gap-2.5 border-line px-5 py-2.5 text-sm sm:border-b">
-                    <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${dot(i)}`} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{i.kind === "gateway" ? `${hospitalName(i.hospital, lang)} · ${tr("gateway")}` : nameOf(i.name)}</span>
-                      <span className="text-xs text-ink-soft">
-                        {stateLabel(i)}
-                        {raft?.state && i.state === "up" ? ` · ${raft.state === "leader" ? tr("leader") : tr("follower")}` : ""}
-                        {pend ? ` · ${tr("pending", { n: pend })}` : ""}
-                      </span>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </Section>
+
         </div>
       )}
     </AppShell>

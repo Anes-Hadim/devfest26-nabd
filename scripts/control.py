@@ -54,7 +54,13 @@ def probe(item):
     name, svc, pid = item
     out = {"name": name, "url": svc["url"], "kind": "gateway" if name.startswith("gw:") else "department",
            "hospital": name.removeprefix("gw:").split("/")[0], "state": "stopped", "status": None}
-    if pid and ctl.alive(pid):
+    if ctl.DOCKER:   # pid holds the container state here
+        if pid == "paused":
+            out["state"] = "frozen"
+            return out
+        if pid != "running":
+            return out
+    if (ctl.DOCKER and pid == "running") or (pid and not ctl.DOCKER and ctl.alive(pid)):
         try:
             out["status"] = httpx.get(svc["url"] + "/status", timeout=0.8).json()
             out["state"] = "isolated" if out["status"].get("isolated") else "up"
@@ -65,7 +71,7 @@ def probe(item):
 
 @app.get("/services")
 def services():
-    pids, svcs = ctl.load_pids(), ctl.services()
+    pids, svcs = (ctl.docker_states() if ctl.DOCKER else ctl.load_pids()), ctl.services()
     with cf.ThreadPoolExecutor(16) as pool:
         items = list(pool.map(probe, [(n, s, pids.get(n)) for n, s in svcs.items()]))
     return {"items": items}
@@ -95,6 +101,9 @@ def drill(body: dict, x_nabd_admin: str = Header(default="")):
     h = body.get("hospital", "H-A")
     if h not in ctl.HOSPITALS:
         raise HTTPException(422, f"unknown hospital {h}")
+    if ctl.DOCKER:
+        raise HTTPException(501, "the backup drill runs in the non-Docker setup (python scripts/backup.py drill); "
+                                 "under Docker use the other scenarios, or `docker compose down` / `up` for a cold restart")
     p = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "backup.py"), "drill", h], cwd=ROOT,
                        capture_output=True, text=True, timeout=180)
     return {"ok": p.returncode == 0, "output": (p.stdout + p.stderr)[-3000:]}
@@ -108,4 +117,5 @@ def metrics(limit: int = 50):
 
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("NABD_CONTROL_PORT", "8300")), log_level="warning")
+    # 127.0.0.1 only; in its container it listens on the container's interface and Docker publishes it on 127.0.0.1
+    uvicorn.run(app, host=os.environ.get("NABD_CONTROL_HOST", "127.0.0.1"), port=int(os.environ.get("NABD_CONTROL_PORT", "8300")), log_level="warning")

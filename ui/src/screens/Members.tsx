@@ -1,5 +1,7 @@
 "use client";
 
+import { gatewayFor } from "@/api/nodes";
+
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ApiError, gateway, network, Unreachable, type GatewayStatus, type Member } from "@/api/client";
 import { useNodeStatus } from "@/api/useNodeStatus";
@@ -99,7 +101,7 @@ function useMembers() {
       setMembers(m);
       setError(null);
       const pairs = await Promise.all(
-        Object.entries(m).filter(([, x]) => x.voting && x.http).map(([id, x]) => gateway.status(x.http!).then((s) => [id, s] as const).catch(() => [id, null] as const)),
+        Object.entries(m).filter(([, x]) => x.voting && x.http).map(([id, x]) => gateway.status(gatewayFor(id, x.http)).then((s) => [id, s] as const).catch(() => [id, null] as const)),
       );
       setLive(Object.fromEntries(pairs));
     } catch (e) {
