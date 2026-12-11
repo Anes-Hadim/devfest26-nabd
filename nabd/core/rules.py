@@ -18,7 +18,8 @@ ID_PREFIX = {
     "Patient": "pat", "Encounter": "enc", "Observation": "obs", "Communication": "com",
     "ServiceRequest": "sr", "Specimen": "spc", "DiagnosticReport": "dr", "MedicationRequest": "mrq",
     "MedicationDispense": "mdp", "MedicationAdministration": "mad", "Appointment": "apt", "Task": "tsk",
-    "nabd:Pool": "pool", "nabd:Grant": "grant",
+    "nabd:Pool": "pool", "nabd:Grant": "grant", "Procedure": "prc", "Consent": "cns", "Composition": "cmp",
+    "DocumentReference": "doc", "SupplyDelivery": "sup", "Coverage": "cov",
 }
 
 REQUIRED = {
@@ -34,6 +35,12 @@ REQUIRED = {
     "MedicationAdministration": ["medicationCodeableConcept", "subject"],
     "Appointment": ["participant"],
     "Task": ["for"],
+    "Procedure": ["subject"],
+    "Consent": ["patient"],
+    "Composition": ["subject"],
+    "DocumentReference": ["subject"],
+    "SupplyDelivery": ["patient"],
+    "Coverage": ["beneficiary"],
 }
 
 
@@ -72,7 +79,19 @@ def build_event(cmd: Command, user: dict, ctx) -> dict:
             base_version = str(body.pop("base_version", cur["version"]))
 
     # ---- operation-specific rules ------------------------------------------
-    if cmd.type == "patient.registered":
+    if cmd.type == "newborn.registered":
+        mother = next((e for e in res.get("extension", []) if e.get("url") == "urn:nabd:mother"), None)
+        if not mother or not str((mother.get("valueReference") or {}).get("reference", "")).startswith("Patient/"):
+            raise HTTPException(422, "a newborn needs extension urn:nabd:mother -> Patient/<mother id>")
+
+    if cmd.type in ("encounter.arrived", "transport.departed"):
+        res.setdefault("status", "in-progress")
+
+    if cmd.type in ("birth.declared", "death.declared", "death.certified"):
+        res.setdefault("status", "current")
+        res.setdefault("type", {"text": cmd.type.replace(".", " ")})
+
+    if cmd.type in ("patient.registered", "newborn.registered"):
         ids = list(res.get("identifier", []))
         for ident in list(ids):
             if ident.get("system") in ("urn:dz:nin", "urn:dz:chifa") and ident.get("value"):

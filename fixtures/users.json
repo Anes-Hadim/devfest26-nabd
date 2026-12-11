@@ -243,5 +243,45 @@
   "role": "privacy_officer",
   "token": "tok-H-C-privacy_officer",
   "password": "scrypt$16384$782f546f55f3250e1aa1d82c214ae09a$d6a9fc3d26d75c4ed9a6674bd382610277ebab2f9d142dadef4cbda2bc8e25b4"
+ },
+ {
+  "hospital": "H-A",
+  "user_id": "H-A-midwife",
+  "name": "Fatima (midwife)",
+  "role": "midwife",
+  "token": "tok-H-A-midwife",
+  "password": "scrypt$16384$fa451c46b9afc5ee2eb213fef8079cec$1ba8a7f5b53c0b7345501dc0fbb8b78c203910b7bdd16aedd07e5ac4c8f31e6a"
+ },
+ {
+  "hospital": "H-A",
+  "user_id": "H-A-obstetrician",
+  "name": "Dr Leila (obstetrics)",
+  "role": "obstetrician",
+  "token": "tok-H-A-obstetrician",
+  "password": "scrypt$16384$fa451c46b9afc5ee2eb213fef8079cec$1ba8a7f5b53c0b7345501dc0fbb8b78c203910b7bdd16aedd07e5ac4c8f31e6a"
+ },
+ {
+  "hospital": "H-A",
+  "user_id": "H-A-hospital_manager",
+  "name": "Mourad (hospital manager)",
+  "role": "hospital_manager",
+  "token": "tok-H-A-hospital_manager",
+  "password": "scrypt$16384$fa451c46b9afc5ee2eb213fef8079cec$1ba8a7f5b53c0b7345501dc0fbb8b78c203910b7bdd16aedd07e5ac4c8f31e6a"
+ },
+ {
+  "hospital": "H-B",
+  "user_id": "H-B-surgeon",
+  "name": "Dr Rachid (cardiac surgery)",
+  "role": "surgeon",
+  "token": "tok-H-B-surgeon",
+  "password": "scrypt$16384$fa451c46b9afc5ee2eb213fef8079cec$1ba8a7f5b53c0b7345501dc0fbb8b78c203910b7bdd16aedd07e5ac4c8f31e6a"
+ },
+ {
+  "hospital": "H-B",
+  "user_id": "H-B-or_coordinator",
+  "name": "Hakim (operating room)",
+  "role": "or_coordinator",
+  "token": "tok-H-B-or_coordinator",
+  "password": "scrypt$16384$fa451c46b9afc5ee2eb213fef8079cec$1ba8a7f5b53c0b7345501dc0fbb8b78c203910b7bdd16aedd07e5ac4c8f31e6a"
  }
 ]

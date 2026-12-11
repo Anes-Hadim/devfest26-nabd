@@ -262,6 +262,18 @@ def create_app(ctx: Ctx | None = None, replicate: bool = True) -> FastAPI:
         ctx.store.audit(user, "orders", f"Patient/{patient}", f"ok:{len(items)}")
         return {"patient": patient, "items": items, "stale_departments": stale_departments()}
 
+    @app.get("/reports/activity")
+    def report(hours: float = 24, user: dict = Depends(current_user)):
+        """Administration: activity counts, bed occupancy, stock, open orders, overdue declarations.
+        Aggregates only: no names or record ids leave this endpoint."""
+        if user["role"] not in ("hospital_manager", "admission_officer"):
+            ctx.store.audit(user, "report", "activity", "denied")
+            raise HTTPException(403, f"role {user['role']} may not read the activity report")
+        now = time.time()
+        out = worklist.activity(ctx.store, now - hours * 3600, now)
+        ctx.store.audit(user, "report", "activity", "ok")
+        return out | {"department_copy": ctx.department, "stale_departments": stale_departments()}
+
     def stale_departments() -> list[str]:
         now = time.time()
         return sorted(p["dept"] for p in ctx.store.peers()

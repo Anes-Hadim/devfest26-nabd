@@ -23,8 +23,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from nabd.learner.client import LearnerClient, Refused  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-A = {d: f"http://127.0.0.1:{8101 + i}" for i, d in enumerate(["admission", "ward", "lab", "pharmacy", "surgery", "radiology"])}
-B = {"admission": "http://127.0.0.1:8111"}
+A = {d: f"http://127.0.0.1:{8101 + i}" for i, d in enumerate(["admission", "ward", "lab", "pharmacy", "surgery", "radiology",
+                                                                    "maternity"])}
+B = {d: f"http://127.0.0.1:{8111 + i}" for i, d in enumerate(["admission", "ward", "lab", "surgery"])}
 C = {"admission": "http://127.0.0.1:8121"}
 GW = {"H-A": "http://127.0.0.1:8201", "H-B": "http://127.0.0.1:8202", "H-C": "http://127.0.0.1:8203"}
 http = httpx.Client(timeout=15)
@@ -114,6 +115,10 @@ print(f"  {OK if bad == 401 else NO} wrong password refused ({bad}) and written 
 pid = cmd(A["admission"], "H-A", "er_nurse", "patient.registered",
           {"name": [{"family": "Benali", "given": ["Karim"]}], "gender": "male", "birthDate": "1962-04-11",
            "identifier": [{"system": "urn:dz:nin", "value": "109620411000123456"}]})["resource"]["id"]
+cmd(A["admission"], "H-A", "admission_officer", "coverage.recorded",
+    {"beneficiary": ref("Patient", pid), "status": "active", "payor": [{"display": "CNAS"}],
+     "subscriberId": "chifa-synthetic-0001"})
+print(f"  {OK} administrative admission: social security cover recorded (the ER did not wait for it)")
 enc = cmd(A["admission"], "H-A", "er_nurse", "encounter.opened",
           {"subject": ref("Patient", pid), "status": "in-progress", "class": {"code": "EMER"}})["resource"]["id"]
 cmd(A["admission"], "H-A", "er_nurse", "triage.recorded",
@@ -203,6 +208,53 @@ kinds = [e["resource"]["resourceType"] for e in r["document"]["entry"]]
 print(f"  {OK} B's physician reads the full referral in {r['elapsed_ms']} ms: {kinds}")
 print(f"     shared Patient identifiers (no raw NIN): {r['document']['entry'][0]['resource']['identifier'][0]['system']}")
 gpid = next(i["gpid"] for i in inbox if i["record_id"] == record)
+
+step("5b. Karim travels to CHU B and has cardiac surgery there")
+cmd(A["admission"], "H-A", "er_nurse", "transport.departed",
+    {"for": ref("Patient", pid), "intent": "order", "description": "SAMU ambulance to CHU B, nurse escort"})
+bp, benc_id = acc["local_patient"], acc["encounter"]
+cmd(B["admission"], "H-B", "admission_officer", "encounter.arrived", {"id": benc_id})
+cmd(B["admission"], "H-B", "admission_officer", "encounter.transferred", {"id": benc_id},
+    {"to_department": "surgery", "handover_note": "Arrived from CHU A by SAMU; STEMI; for cardiac surgery"})
+wait(lambda: http.get(f"{B['surgery']}/resources/Encounter/{benc_id}", headers=tok("H-B", "surgeon")
+                      ).json()["freshness"]["owner"] == "surgery")
+srs = cmd(B["surgery"], "H-B", "surgeon", "surgery.requested",
+          {"subject": ref("Patient", bp), "code": {"text": "Coronary artery bypass graft"}, "status": "active",
+           "encounter": ref("Encounter", benc_id)})["resource"]["id"]
+cmd(B["surgery"], "H-B", "surgeon", "consent.recorded",
+    {"patient": ref("Patient", bp), "status": "active", "scope": {"text": "treatment"},
+     "category": [{"text": "Consent to surgery: signed paper form B-2026-0412"}],
+     "sourceReference": ref("ServiceRequest", srs)})
+bsr = cmd(B["surgery"], "H-B", "surgeon", "blood.requested",
+          {"subject": ref("Patient", bp), "code": {"text": "Red cells O negative x2"}, "status": "active"})["resource"]["id"]
+cmd(B["lab"], "H-B", "lab_biologist", "pool.defined", {"id": "rbc-o-neg", "label": "Red cells O negative",
+                                                       "kind": "count", "quantity": 4})
+cmd(B["lab"], "H-B", "lab_technician", "blood.crossmatched",
+    {"subject": ref("Patient", bp), "code": {"text": "Cross-match"}, "valueString": "compatible",
+     "basedOn": [ref("ServiceRequest", bsr)]})
+cmd(B["lab"], "H-B", "lab_biologist", "blood.issued",
+    {"patient": ref("Patient", bp), "status": "completed", "basedOn": [ref("ServiceRequest", bsr)],
+     "suppliedItem": {"quantity": {"value": 2}}}, {"pool_id": "rbc-o-neg", "quantity": 2})
+cmd(B["lab"], "H-B", "lab_biologist", "blood.issued", {"patient": ref("Patient", bp)},
+    {"pool_id": "rbc-o-neg", "quantity": 3}, expect=409)
+cmd(B["surgery"], "H-B", "or_coordinator", "pool.defined", {"id": "or-b", "label": "Operating rooms CHU B",
+                                                           "units": ["room-1-08h", "room-1-13h"]})
+cmd(B["surgery"], "H-B", "or_coordinator", "surgery.scheduled",
+    {"participant": [{"actor": ref("Patient", bp)}], "status": "booked", "basedOn": [ref("ServiceRequest", srs)]},
+    {"pool_id": "or-b", "unit": "room-1-08h", "patient_id": bp})
+cmd(B["surgery"], "H-B", "or_coordinator", "surgery.readiness.recorded",
+    {"for": ref("Patient", bp), "status": "completed", "intent": "order", "basedOn": [ref("ServiceRequest", srs)],
+     "description": "Checklist complete: consent, blood ready, fasting, site marked"})
+wl = http.get(f"{B['surgery']}/worklist", params={"include_done": True}, headers=tok("H-B", "surgeon")).json()
+op = next(o for o in wl["my_orders"] if o["order"]["ref"] == f"ServiceRequest/{srs}")
+print(f"  {OK if op['done'] else NO} surgery worklist: {[s['step'] for s in op['progress'] if s['done']]}")
+blood = wait(lambda: next((o for o in http.get(f"{B['lab']}/worklist", params={"include_done": True},
+                                               headers=tok("H-B", "lab_biologist")).json()["to_do"]
+                           if o["order"]["ref"] == f"ServiceRequest/{bsr}" and o["done"]), None))[0]
+print(f"  {OK} blood request done: {[s['step'] for s in blood['progress']]}; a 3rd unit beyond stock was refused")
+cmd(B["surgery"], "H-B", "surgeon", "encounter.transferred", {"id": benc_id},
+    {"to_department": "ward", "handover_note": "CABG x3 done; 2 drains; monitor bleeding; aspirin from day 1"})
+print(f"  {OK} post-operative handover to CHU B's ward, with its note")
 
 step("6. Unauthorized requests are denied — and audited in the shared index")
 r = http.post(f"{GW['H-C']}/access", headers=tok("H-C", "er_physician"), json={"record_id": record, "purpose": "treatment"}).json()
@@ -346,6 +398,9 @@ print(f"  {OK if report_ok else NO} bed-5 is back as {beds['units']['bed-5']['st
 print("     not recovered: the ward's own audit log (it is local; the old file is kept in data/H-A/destroyed-ward-*)")
 
 step("13. Discharge: the encounter closes and the bed is freed in one transaction")
+cmd(A["ward"], "H-A", "ward_physician", "discharge.summary.issued",
+    {"subject": ref("Patient", pid), "status": "final", "title": "Discharge letter",
+     "type": {"text": "discharge summary"}, "section": [{"title": "Follow-up", "text": {"div": "Cardiology in 1 month"}}]})
 cmd(A["ward"], "H-A", "ward_physician", "encounter.discharged", {"id": enc, "status": "finished"},
     {"pool_id": "beds-cardio", "unit": "bed-5"})
 beds = next(p for p in http.get(f"{A['ward']}/escrow", headers=tok("H-A", "ward_nurse")).json()["pools"]
@@ -353,4 +408,44 @@ beds = next(p for p in http.get(f"{A['ward']}/escrow", headers=tok("H-A", "ward_
 note = http.get(f"{A['ward']}/resources/Communication", params={"patient": pid}, headers=tok("H-A", "ward_physician")).json()
 print(f"  {OK if beds['units']['bed-5']['state'] == 'free' else NO} bed-5 is {beds['units']['bed-5']['state']}; "
       f"handover note on file: {len(note['items'])}")
+
+step("14. Maternity cut from the hospital LAN: a birth is handled, then declared on time")
+nabd("isolate", "H-A/maternity")
+M = A["maternity"]
+cmd(M, "H-A", "midwife", "pool.defined", {"id": "beds-maternity", "label": "Maternity beds", "units": ["m-1", "m-2", "m-3"]})
+mother = cmd(M, "H-A", "midwife", "patient.registered",
+             {"name": [{"family": "Bouzid", "given": ["Meriem"]}], "gender": "female", "birthDate": "1994-03-02",
+              "identifier": [{"system": "urn:dz:nin", "value": "209940302000777777"}]})["resource"]["id"]
+menc = cmd(M, "H-A", "midwife", "encounter.opened",
+           {"subject": ref("Patient", mother), "status": "in-progress", "class": {"code": "IMP"},
+            "reasonCode": [{"text": "Labour at 39 weeks"}]})["resource"]["id"]
+cmd(M, "H-A", "midwife", "bed.assigned", body={"pool_id": "beds-maternity", "unit": "m-1", "patient_id": mother})
+cmd(M, "H-A", "midwife", "partogram.recorded",
+    {"subject": ref("Patient", mother), "code": {"text": "Cervical dilatation"}, "valueQuantity": {"value": 7, "unit": "cm"}})
+cmd(M, "H-A", "midwife", "delivery.recorded",
+    {"subject": ref("Patient", mother), "status": "completed", "code": {"text": "Spontaneous vaginal delivery"},
+     "performedDateTime": time.strftime("%Y-%m-%dT%H:%M:%S")})
+nb = cmd(M, "H-A", "midwife", "newborn.registered",
+         {"name": [{"family": "Bouzid", "given": ["Amel"]}], "gender": "female", "birthDate": time.strftime("%Y-%m-%d"),
+          "extension": [{"url": "urn:nabd:mother", "valueReference": ref("Patient", mother)}]})["resource"]["id"]
+nabd("reconnect", "H-A/maternity")
+due, _ = wait(lambda: next((o for o in http.get(f"{A['admission']}/worklist", headers=tok("H-A", "admission_officer")
+                                                  ).json()["to_do"] if o["order"]["ref"] == f"Patient/{nb}"), None))
+print(f"  {OK} after reconnecting, the admissions office sees: {due['next_step']} for {due['order']['what']}, "
+      f"due by {time.strftime('%d/%m %H:%M', time.localtime(due['due_by']))} (5 days, Ordonnance 70-20 art. 61)")
+cmd(A["admission"], "H-A", "admission_officer", "birth.declared",
+    {"subject": ref("Patient", nb), "description": "Declared to the civil registrar of the commune"})
+left = [o for o in http.get(f"{A['admission']}/worklist", headers=tok("H-A", "admission_officer")).json()["to_do"]
+        if o["order"]["ref"] == f"Patient/{nb}"]
+print(f"  {OK if not left else NO} declaration done; it leaves the to-do list")
+
+step("15. Administration: the manager's activity report (counts only, no names)")
+rep = http.get(f"{A['admission']}/reports/activity", headers=tok("H-A", "hospital_manager")).json()
+c = rep["counts"]
+print(f"  {OK} last 24 h: {c['admissions']} admissions, {c['births']} birth, {c['discharges']} discharge, "
+      f"{c['referrals_sent']} referrals sent; patients in hospital now: {rep['patients_in_hospital']}")
+print(f"     beds: {[(b['pool'], b['occupied'], b['total']) for b in rep['beds']]}; "
+      f"declarations overdue: {rep['declarations_overdue']}")
+denied = http.get(f"{A['admission']}/resources/Patient", headers=tok("H-A", "hospital_manager")).status_code
+print(f"  {OK if denied == 403 else NO} the manager cannot open a patient record ({denied})")
 print("\nDemo complete.")
