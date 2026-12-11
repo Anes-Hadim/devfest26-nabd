@@ -432,7 +432,7 @@ nabd("reconnect", "H-A/maternity")
 due, _ = wait(lambda: next((o for o in http.get(f"{A['admission']}/worklist", headers=tok("H-A", "admission_officer")
                                                   ).json()["to_do"] if o["order"]["ref"] == f"Patient/{nb}"), None))
 print(f"  {OK} after reconnecting, the admissions office sees: {due['next_step']} for {due['order']['what']}, "
-      f"due by {time.strftime('%d/%m %H:%M', time.localtime(due['due_by']))} (5 days, Ordonnance 70-20 art. 61)")
+      f"due by {time.strftime('%d/%m %H:%M', time.localtime(due['due_by']))} (5 days, delivery day not counted: Ordonnance 70-20 art. 61, amended 2014)")
 cmd(A["admission"], "H-A", "admission_officer", "birth.declared",
     {"subject": ref("Patient", nb), "description": "Declared to the civil registrar of the commune"})
 left = [o for o in http.get(f"{A['admission']}/worklist", headers=tok("H-A", "admission_officer")).json()["to_do"]

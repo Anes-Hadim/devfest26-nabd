@@ -87,6 +87,24 @@ def build_event(cmd: Command, user: dict, ctx) -> dict:
     if cmd.type in ("encounter.arrived", "transport.departed"):
         res.setdefault("status", "in-progress")
 
+    if cmd.type == "consent.recorded" and body.get("emergency"):
+        # Law 18-11, art. 344: in an emergency the professional must give care even without consent.
+        if not str(body.get("reason", "")).strip():
+            raise HTTPException(422, "an emergency without consent needs body.reason (Law 18-11, art. 344)")
+        res["category"] = [{"text": "Emergency care without consent (Law 18-11, art. 344)"}] + list(res.get("category", []))
+        res["note"] = [{"text": str(body["reason"])}]
+    if cmd.type in ("consent.recorded", "consent.refused"):
+        res.setdefault("status", "active")
+        res["provision"] = {"type": "deny" if cmd.type == "consent.refused" else "permit"}
+
+    if cmd.type == "surgery.scheduled":
+        from nabd.core.worklist import latest_consent
+        for ref in res.get("basedOn", []):
+            r = str((ref or {}).get("reference", ""))
+            if r.startswith("ServiceRequest/") and (latest_consent(ctx.store, r) or {}).get("decision") == "deny":
+                raise HTTPException(409, "the patient refused this procedure (signed refusal on file, Law 18-11 "
+                                         "art. 344): record a new consent or an emergency decision first")
+
     if cmd.type in ("birth.declared", "death.declared", "death.certified"):
         res.setdefault("status", "current")
         res.setdefault("type", {"text": cmd.type.replace(".", " ")})

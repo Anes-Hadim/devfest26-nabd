@@ -102,7 +102,7 @@ Not tested yet: a Raspberry Pi per department (expected to work given the memory
 ## 6. Pilot setup, step by step
 
 1. **Equipment survey** (hospital IT, 1 week): which departments have a PC on the LAN, UPS, the link to the other pilot hospitals.
-2. **Install** (hospital IT, 1 day per hospital): the README's quick start on each PC; `config/<hospital>.json` with the hospital's departments and addresses; new LAN token and session secret.
+2. **Install** (hospital IT, 1 day per hospital): the README's quick start on each PC; `config/<hospital>.json` with the hospital's departments and addresses; new LAN token and session secret; `civil_status_birth_days` (20 in a southern wilaya) and this year's religious holidays in `public_holidays`.
 3. **Accounts** (hospital IT): `scripts/accounts.py add …` for each staff member; `NABD_ALLOW_DEMO_TOKENS=0`.
 4. **Network of hospitals** (the directors): `genesis.py --only` at each hospital, `--combine`, fingerprints compared by phone.
 5. **Train** (section 3), then run the demo journey on synthetic records with the real staff.

@@ -37,8 +37,35 @@ FLOWS: dict[str, tuple[str, list[tuple[str, str]]]] = {
 }
 
 
-# legal deadlines, in hours from the order (Ordonnance 70-20 on civil status, art. 61 and 79)
+# Legal deadlines (civil status code, Ordonnance 70-20):
+# * birth, art. 61 as amended by Law 14-08 (2014): 5 days (20 in the southern wilayas); the day of delivery
+#   is not counted; a deadline ending on a weekend or public holiday moves to the next working day;
+# * death, art. 79: 24 hours.
 DEADLINE_H = {"newborn.registered": 5 * 24, "death.certified": 24}
+CIVIL = {"birth_days": 5, "holidays": [], "weekend": (4, 5)}  # Friday, Saturday; set from config/<hospital>.json
+FIXED_HOLIDAYS = {(1, 1), (1, 12), (5, 1), (7, 5), (11, 1)}   # New Year, Yennayer, Labour, Independence, Revolution
+
+
+def birth_deadline(birth_date: str, days: int | None = None, holidays=None, weekend=None) -> float:
+    """End of the last day to declare a birth born on `birth_date` (YYYY-MM-DD), local time."""
+    import datetime as dt
+    days = CIVIL["birth_days"] if days is None else days
+    extra = {dt.date.fromisoformat(h) for h in (CIVIL["holidays"] if holidays is None else holidays)}
+    weekend = CIVIL["weekend"] if weekend is None else weekend
+    d = dt.date.fromisoformat(birth_date[:10]) + dt.timedelta(days=days)  # delivery day not counted
+    while d.weekday() in weekend or (d.month, d.day) in FIXED_HOLIDAYS or d in extra:
+        d += dt.timedelta(days=1)
+    return dt.datetime.combine(d, dt.time(23, 59, 59)).timestamp()
+
+
+def latest_consent(store, request_ref: str) -> dict | None:
+    """The most recent consent decision attached to an order (permit or deny, and whether it was an emergency)."""
+    rows = [json.loads(r["data"]) for r in _linked(store, "Consent", request_ref, None)]
+    if not rows:
+        return None
+    c = max(rows, key=lambda x: x.get("meta", {}).get("lastUpdated", ""))
+    return {"decision": (c.get("provision") or {}).get("type", "permit"),
+            "emergency": any("art. 344" in (k.get("text") or "") for k in c.get("category", []))}
 
 
 def _ms(hlc: str | None) -> int | None:
@@ -116,13 +143,21 @@ def order_progress(store, order_type: str, row: dict, role: str) -> dict:
     for rtype, label in steps:
         found = _linked(store, rtype, ref, row.get("patient"))
         step = {"step": label, "done": bool(found)}
+        if rtype == "Consent" and found:
+            consent = latest_consent(store, ref)
+            step |= consent
+            if consent["decision"] == "deny":
+                step |= {"done": False, "step": "consent: the patient refused (signed declaration on file)"}
         if found and can_read(role, rtype):  # minimum necessary: detail only if the role may read it
             step["items"] = [{"ref": f"{rtype}/{f['rid']}", "status": f["status"], "by": f["owner"]} for f in found]
-        if not found and next_step is None:
-            next_step = label
+        if not step["done"] and next_step is None:
+            next_step = step["step"]
         progress.append(step)
     out_deadline = {}
-    if order_type in DEADLINE_H and _ms(res.get("meta", {}).get("lastUpdated")):
+    if order_type == "newborn.registered" and res.get("birthDate"):
+        due = birth_deadline(res["birthDate"])
+        out_deadline = {"due_by": int(due), "overdue": next_step is not None and time.time() > due}
+    elif order_type in DEADLINE_H and _ms(res.get("meta", {}).get("lastUpdated")):
         due = _ms(res["meta"]["lastUpdated"]) / 1000 + DEADLINE_H[order_type] * 3600
         out_deadline = {"due_by": int(due), "overdue": next_step is not None and time.time() > due}
     return out_deadline | {"order": {"type": order_type, "ref": ref, "what": _label(res), "patient": row.get("patient"),

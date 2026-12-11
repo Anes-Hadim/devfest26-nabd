@@ -38,6 +38,7 @@ NEXT = {
     "blood.issued": "requesting team (operating room, ward)",
     "medication.requested": "pharmacy worklist", "medication.dispensed": "ward (administration)",
     "surgery.requested": "operating-room coordinator", "consent.recorded": "operating-room checklist",
+    "consent.refused": "surgeon (the operating room cannot be booked)",
     "surgery.scheduled": "surgical team", "surgery.readiness.recorded": "surgeon",
     "imaging.requested": "radiology worklist", "imaging.scheduled": "radiographer",
     "imaging.report.released": "requesting care team", "delivery.recorded": "admissions office (birth declaration)",
