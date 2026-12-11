@@ -4,12 +4,12 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { shared } from "@/api/client";
-import { readable, useCatalog } from "@/api/useCatalog";
 import { usePoll } from "@/api/usePoll";
 import { peerReachable, useNodeStatus } from "@/api/useNodeStatus";
 import { useAuth } from "@/auth/AuthContext";
 import ActionPanel from "@/components/ActionPanel";
 import { useAllowedSpecs, type ActInit } from "@/actions/open";
+import { readable, useCatalog } from "@/api/useCatalog";
 import { DEMO } from "@/demo";
 import {
   IconBed, IconBuildings, IconGlobe, IconHelp, IconLog, IconLogout, IconMerge, IconNetwork, IconPatients, IconPlay, IconPlus, IconRadar, IconReport,
@@ -25,7 +25,7 @@ const WORKERS = [...CLINICAL, "admission_officer", "lab_technician", "lab_biolog
 const BEDSIDE = ["er_nurse", "ward_nurse", "midwife", "er_physician", "ward_physician", "obstetrician"];
 type NavKey = "worklist" | "patients" | "bedside" | "beds" | "shared" | "lookup" | "conflicts" | "review" | "report" | "poste" | "mission" | "members" | "audit" | "guide" | "demo";
 type GroupKey = "groupService" | "groupNetwork" | "groupManage" | "groupPc";
-interface NavItem { href: string; key: NavKey; icon: typeof IconTodo; roles?: string[]; demo?: boolean; technical?: boolean }
+interface NavItem { href: string; key: NavKey; icon: typeof IconTodo; roles?: string[]; reads?: string; demo?: boolean; technical?: boolean }
 
 /*
  * The rail is grouped by where the work happens: in this department, with the
@@ -39,7 +39,7 @@ const GROUPS: { key: GroupKey; items: NavItem[] }[] = [
       { href: "/home/", key: "worklist", icon: IconTodo, roles: WORKERS },
       { href: "/patients/", key: "patients", icon: IconPatients, roles: WORKERS },
       { href: "/bedside/", key: "bedside", icon: IconTablet, roles: BEDSIDE },
-      { href: "/beds/", key: "beds", icon: IconBed },
+      { href: "/beds/", key: "beds", icon: IconBed, reads: "nabd:Pool" },
     ],
   },
   {
@@ -88,8 +88,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const allowed = useAllowedSpecs();
   const [menuOpen, setMenuOpen] = useState(false);
   const catalog = useCatalog();
-  const showBeds = readable(catalog, user?.role).has("nabd:Pool");
-  const may = (n: NavItem) => !!user && (n.key !== "beds" || showBeds) && (!n.roles || n.roles.includes(user.role)) && (!n.technical || canUseTechnicalTools(user.role)) && (!n.demo || DEMO);
+  const scopes = readable(catalog, user?.role);
+  // a page whose data this role may not read is not offered (the node would refuse it, and audit the refusal)
+  const may = (n: NavItem) => !!user && (!n.roles || n.roles.includes(user.role)) && (!n.reads || scopes.has(n.reads))
+    && (!n.technical || canUseTechnicalTools(user.role)) && (!n.demo || DEMO);
   const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter(may) })).filter((g) => g.items.length > 0);
   const extra = EXTRA.filter(may);
   const sees = (k: NavKey) => groups.some((g) => g.items.some((n) => n.key === k));

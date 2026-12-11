@@ -1,6 +1,7 @@
 "use client";
 
 import { Tab, Tabs } from "@/components/Tabs";
+import { gatewayFor } from "@/api/nodes";
 
 import { useEffect, useState } from "react";
 import { api, gateway, type GatewayStatus, type Member, type Metric } from "@/api/client";
@@ -110,7 +111,7 @@ function useHospitals(enabled: boolean) {
       const res = await Promise.all(
         voting.map(([id, v]) =>
           gateway
-            .status(v.http!)
+            .status(gatewayFor(id, v.http))
             .then((x) => [id, x] as const)
             .catch(() => [id, null] as const),
         ),

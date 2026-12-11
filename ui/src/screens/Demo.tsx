@@ -8,6 +8,7 @@ import { SCENARIOS, type Scenario } from "@/demoScenarios";
 import DetailRow from "@/components/DetailRow";
 import AppShell from "@/components/AppShell";
 import { Button, PageHeader, Tag } from "@/components/ui";
+import NetworkMap from "@/components/NetworkMap";
 import { useI18n } from "@/i18n";
 import { deptName, hospitalName } from "@/i18n/places";
 
@@ -18,7 +19,11 @@ const S = {
   key: { fr: "Clé d'administration", ar: "مفتاح الإدارة" },
   configure: { fr: "Configurer", ar: "إعداد" },
   scenarios: { fr: "Scénarios", ar: "السيناريوهات" },
-  services: { fr: "État de toutes les machines", ar: "حالة كل الأجهزة" },
+  monitor: { fr: "Moniteur du réseau", ar: "مراقب الشبكة" },
+  monitorHelp: {
+    fr: "Toutes les machines, mises à jour toutes les 2 secondes. Chaque hôpital a son réseau local ; seules les passerelles se parlent entre hôpitaux.",
+    ar: "كل الأجهزة، تحدث كل ثانيتين. لكل مستشفى شبكته المحلية؛ البوابات وحدها تتصل بين المستشفيات.",
+  },
   running: { fr: "En cours…", ar: "جار التنفيذ…" },
   ok: { fr: "Fait", ar: "تم" },
   failed: { fr: "Échec", ar: "فشل" },
@@ -57,7 +62,7 @@ export default function Demo() {
   }, []);
   useEffect(() => {
     refresh();
-    const t = setInterval(refresh, 3000);
+    const t = setInterval(refresh, 2000);
     return () => clearInterval(t);
   }, [refresh]);
 
@@ -91,9 +96,6 @@ export default function Demo() {
   };
 
   const depts = (items ?? []).filter((i) => i.kind === "department").map((i) => i.name);
-  const stateLabel = (i: Service) =>
-    i.state === "up" ? tr("up") : i.state === "isolated" ? tr("isolated") : i.state === "frozen" ? tr("frozen") : tr("stopped");
-  const dot = (i: Service) => (i.state === "up" ? "bg-lamp-ok" : i.state === "isolated" || i.state === "frozen" ? "bg-lamp-warn" : "bg-lamp-stop");
   const nameOf = (n: string) => {
     const [h, d] = n.split("/");
     return `${hospitalName(h, lang)} · ${deptName(d, lang)}`;
@@ -176,28 +178,9 @@ export default function Demo() {
             </ol>
           </Tab>
 
-          <Tab id="services" sheet label={tr("services")} count={items?.length}>
-            <ul className="grid divide-y divide-line sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-3">
-              {(items ?? []).map((i) => {
-                const raft = (i.status as { raft?: { state?: string } } | null)?.raft;
-                const pend = (i.status as { outbox_pending?: number } | null)?.outbox_pending;
-                return (
-                  <li key={i.name} className="flex items-center gap-2.5 border-line px-5 py-2.5 text-sm sm:border-b">
-                    <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${dot(i)}`} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">
-                        {i.kind === "gateway" ? `${hospitalName(i.hospital, lang)} · ${tr("gateway")}` : nameOf(i.name)}
-                      </span>
-                      <span className="text-xs text-ink-soft">
-                        {stateLabel(i)}
-                        {raft?.state && i.state === "up" ? ` · ${raft.state === "leader" ? tr("leader") : tr("follower")}` : ""}
-                        {pend ? ` · ${tr("pending", { n: pend })}` : ""}
-                      </span>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
+          <Tab id="monitor" label={tr("monitor")} count={items?.length}>
+            <p className="mb-3 text-sm text-ink-soft">{tr("monitorHelp")}</p>
+            {items && <NetworkMap items={items} />}
           </Tab>
         </Tabs>
       )}
