@@ -6,3 +6,4 @@ __pycache__/
 config/genesis.json
 backups/
 config/members/
+.DS_Store
