@@ -128,3 +128,55 @@ def test_audit_chain_detects_tampering(store):
     assert store.audit_verify()["ok"]
     store.db.execute("UPDATE audit SET target='Patient/zzz' WHERE seq=1")
     assert not store.audit_verify()["ok"]
+
+
+def test_discharge_frees_the_bed_in_the_same_transaction(store):
+    store.ingest(ev("1", "pool.defined", "ward", {"resourceType": "nabd:Pool", "id": "beds", "units": ["b1"]}))
+    store.ingest(ev("2", "encounter.opened", "ward", {"resourceType": "Encounter", "id": "e1", "subject": {}}))
+    store.commit_local(ev("3", "bed.assigned", "ward", {"resourceType": "nabd:Pool", "id": "beds"},
+                          {"pool_id": "beds", "unit": "b1", "patient_id": "p"}))
+    bad = ev("4", "encounter.discharged", "ward", {"resourceType": "Encounter", "id": "e1", "status": "finished"},
+             {"pool_id": "beds", "unit": "nope"}, base="1")
+    with pytest.raises(Rejected):          # unknown bed: neither the discharge nor the release happens
+        store.commit_local(bad)
+    assert store.get("Encounter", "e1")["version"] == 1
+    store.commit_local(ev("5", "encounter.discharged", "ward", {"resourceType": "Encounter", "id": "e1",
+                                                                "status": "finished"},
+                          {"pool_id": "beds", "unit": "b1"}, base="1"))
+    assert store.get("Encounter", "e1")["status"] == "finished"
+    assert store.pools()[0]["units"]["b1"]["state"] == "free"
+
+
+def test_handover_note_travels_with_the_transfer(store):
+    store.ingest(ev("1", "encounter.opened", "surgery", {"resourceType": "Encounter", "id": "e1",
+                                                        "subject": {"reference": "Patient/p1"}}))
+    store.ingest(ev("2", "encounter.transferred", "surgery", {"resourceType": "Encounter", "id": "e1"},
+                    {"to_department": "ward", "handover_note": "CABG done; watch drain; aspirin tomorrow"}, base="1"))
+    assert store.get("Encounter", "e1")["owner"] == "ward"
+    notes = store.search("Communication", patient="p1")
+    assert len(notes) == 1 and "drain" in notes[0]["data"]
+
+
+def test_worklist_follows_an_order_to_its_result(store):
+    import json as _j
+
+    from nabd.core.worklist import orders, worklist
+    sr = {"resourceType": "ServiceRequest", "id": "sr1", "subject": {"reference": "Patient/p1"},
+          "code": {"text": "Troponin"}, "status": "active"}
+    store.ingest(ev("1", "lab.ordered", "admission", sr))
+    based = {"reference": "ServiceRequest/sr1"}
+    lab = worklist(store, "lab", "lab_technician")
+    assert [o["next_step"] for o in lab["to_do"]] == ["specimen collected"]
+    store.ingest(ev("2", "specimen.collected", "lab", {"resourceType": "Specimen", "id": "sp1", "type": {},
+                                                       "subject": {"reference": "Patient/p1"}, "request": [based]}))
+    store.ingest(ev("3", "lab.result.entered", "lab", {"resourceType": "Observation", "id": "o1", "code": {},
+                                                       "subject": {"reference": "Patient/p1"}, "basedOn": [based]}))
+    assert worklist(store, "lab", "lab_technician")["to_do"][0]["next_step"] == "result verified and released"
+    store.ingest(ev("4", "lab.result.verified", "lab", {"resourceType": "DiagnosticReport", "id": "d1", "code": {},
+                                                        "subject": {"reference": "Patient/p1"}, "basedOn": [based]}))
+    assert worklist(store, "lab", "lab_technician")["to_do"] == []
+    er = worklist(store, "admission", "er_physician", include_done=True)["my_orders"]
+    assert er[0]["done"] and er[0]["progress"][2]["items"][0]["ref"] == "DiagnosticReport/d1"
+    # minimum necessary: a pharmacist sees no lab orders at all
+    assert orders(store, "pharmacist", "p1") == []
+    assert _j.dumps(orders(store, "admission_officer", "p1")) == "[]"

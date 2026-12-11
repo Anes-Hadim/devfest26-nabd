@@ -84,9 +84,10 @@ CATALOG: dict[str, EventSpec] = {s.type: s for s in [
           "Record the admission / emergency visit."),
     _spec("encounter.transferred", "Encounter", "update", OWNER,
           {"admission_officer", "er_physician", "ward_physician", "ward_nurse", "surgeon"},
-          "Hand the encounter over to the team responsible for care (ownership moves).", transfers=True),
+          "Hand the encounter over to the team responsible for care (ownership moves). "
+          "body.handover_note adds a handover note, e.g. surgery -> ward post-operative care.", transfers=True),
     _spec("encounter.discharged", "Encounter", "update", OWNER, {"ward_physician", "er_physician"},
-          "Discharge the patient."),
+          "Discharge the patient. body.pool_id + body.unit also free the bed, in the same transaction."),
     _spec("appointment.scheduled", "Appointment", "create", OWNER, {"admission_officer"},
           "Schedule a visit or procedure."),
     _spec("triage.recorded", "Observation", "create", APPEND, {"er_nurse", "er_physician"},
@@ -111,6 +112,10 @@ CATALOG: dict[str, EventSpec] = {s.type: s for s in [
     _spec("lab.ordered", "ServiceRequest", "create", OWNER, PHYSICIANS, "Order a lab test."),
     _spec("specimen.collected", "Specimen", "create", OWNER, {"lab_technician", "ward_nurse", "er_nurse"},
           "Track a specimen."),
+    _spec("specimen.sent", "Specimen", "update", OWNER, {"ward_nurse", "er_nurse"},
+          "Send a specimen taken on the ward to the lab (the lab becomes its owner).", transfers=True),
+    _spec("specimen.status.updated", "Specimen", "update", OWNER, {"lab_technician"},
+          "Specimen received / in process / rejected (body reason in resource.note)."),
     _spec("lab.result.entered", "Observation", "create", OWNER, {"lab_technician"},
           "Preliminary result entered by a technician."),
     _spec("lab.result.verified", "DiagnosticReport", "create", OWNER, {"lab_biologist"},
@@ -130,6 +135,8 @@ CATALOG: dict[str, EventSpec] = {s.type: s for s in [
     # ---- Radiology -----------------------------------------------------
     _spec("imaging.requested", "ServiceRequest", "create", OWNER, PHYSICIANS, "Request an imaging exam."),
     _spec("imaging.scheduled", "Appointment", "create", OWNER, {"radiographer"}, "Schedule the exam."),
+    _spec("imaging.status.updated", "Appointment", "update", OWNER, {"radiographer"},
+          "Exam status: arrived, in progress (checked-in), done (fulfilled), no-show."),
     _spec("imaging.report.released", "DiagnosticReport", "create", OWNER, {"radiologist"},
           "Report + imaging summary available to authorized staff."),
     # ---- Holds (need peers or a human) ---------------------------------

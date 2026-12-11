@@ -4,84 +4,96 @@
   "user_id": "H-A-admission_officer",
   "name": "Amina (admission)",
   "role": "admission_officer",
-  "token": "tok-H-A-admission_officer"
+  "token": "tok-H-A-admission_officer",
+  "password": "scrypt$16384$a648fd51068d98e21ac9877cf5967ef2$50663a7591d40523c95a5f2ab42a8a627b30f3e13eef83805d190dce172d311d"
  },
  {
   "hospital": "H-A",
   "user_id": "H-A-er_nurse",
   "name": "Yacine (ER nurse)",
   "role": "er_nurse",
-  "token": "tok-H-A-er_nurse"
+  "token": "tok-H-A-er_nurse",
+  "password": "scrypt$16384$4c168c3578d56367b921da3725313f08$7776481fe25467801ffbe96a26c47aaf0802c838f6d68e2f4cb083287740fd20"
  },
  {
   "hospital": "H-A",
   "user_id": "H-A-er_physician",
   "name": "Dr Kamel (ER)",
   "role": "er_physician",
-  "token": "tok-H-A-er_physician"
+  "token": "tok-H-A-er_physician",
+  "password": "scrypt$16384$34675008ffbf22b3799bf488a5ee723e$a4d54233f77510972e469912641b4e9f4f456225b264112c69a193763ebc809c"
  },
  {
   "hospital": "H-A",
   "user_id": "H-A-ward_nurse",
   "name": "Sara (cardio ward nurse)",
   "role": "ward_nurse",
-  "token": "tok-H-A-ward_nurse"
+  "token": "tok-H-A-ward_nurse",
+  "password": "scrypt$16384$8067a4ed477c8d6456205dc46df24d1a$68d9a9cd96de0a078ae327c91f47e0a80330ab7f4c0ca136fa06fd8ea3658c47"
  },
  {
   "hospital": "H-A",
   "user_id": "H-A-ward_physician",
   "name": "Dr Leila (cardio)",
   "role": "ward_physician",
-  "token": "tok-H-A-ward_physician"
+  "token": "tok-H-A-ward_physician",
+  "password": "scrypt$16384$1be99185b97a69458c5f844711cafe90$828e3682f788f271ad45c8d510ab9a9f3578436f7e3989ec911167c6c7d486a0"
  },
  {
   "hospital": "H-A",
   "user_id": "H-A-lab_technician",
   "name": "Mourad (lab tech)",
   "role": "lab_technician",
-  "token": "tok-H-A-lab_technician"
+  "token": "tok-H-A-lab_technician",
+  "password": "scrypt$16384$babdc391a00187d3e7b5038f57c1fb4f$e43b792af109fa31b61f06c2fbc38e00db87b027ae83d6db46cfc5e34343e5e1"
  },
  {
   "hospital": "H-A",
   "user_id": "H-A-lab_biologist",
   "name": "Dr Nadia (biologist)",
   "role": "lab_biologist",
-  "token": "tok-H-A-lab_biologist"
+  "token": "tok-H-A-lab_biologist",
+  "password": "scrypt$16384$a0afed0cf4897728de93aa66a9132b2d$cc28e39d0a4ec28343141017b7a54664d0724fc638462d8e807d40c2e557e41a"
  },
  {
   "hospital": "H-A",
   "user_id": "H-A-pharmacist",
   "name": "Rachid (pharmacist)",
   "role": "pharmacist",
-  "token": "tok-H-A-pharmacist"
+  "token": "tok-H-A-pharmacist",
+  "password": "scrypt$16384$bba7151c2465eb4662425e7b72a452f2$c9499154a31d431e96fb517a522af60c836230659b364c5bc4b4f485be483ee4"
  },
  {
   "hospital": "H-A",
   "user_id": "H-A-surgeon",
   "name": "Dr Farid (surgeon)",
   "role": "surgeon",
-  "token": "tok-H-A-surgeon"
+  "token": "tok-H-A-surgeon",
+  "password": "scrypt$16384$be18b12c584c9241ec23bd46503de7e5$3796963f9e5535936365ad505e1d7178022044ad9179b41bc6f1db3c34c67946"
  },
  {
   "hospital": "H-A",
   "user_id": "H-A-or_coordinator",
   "name": "Hana (OR coordinator)",
   "role": "or_coordinator",
-  "token": "tok-H-A-or_coordinator"
+  "token": "tok-H-A-or_coordinator",
+  "password": "scrypt$16384$6d6245153a53d35814ad4f5f06f61948$ac7da906358a389b25100820be45e57746218d0da8c26a48aa355a77bbd132cd"
  },
  {
   "hospital": "H-A",
   "user_id": "H-A-radiographer",
   "name": "Bilal (radiographer)",
   "role": "radiographer",
-  "token": "tok-H-A-radiographer"
+  "token": "tok-H-A-radiographer",
+  "password": "scrypt$16384$e8281d909ce39efef429e162c3afd02b$451680e66d5a25f45167105ec351ef3b529863a7a856ac8d889f069a7ef28264"
  },
  {
   "hospital": "H-A",
   "user_id": "H-A-radiologist",
   "name": "Dr Souad (radiologist)",
   "role": "radiologist",
-  "token": "tok-H-A-radiologist"
+  "token": "tok-H-A-radiologist",
+  "password": "scrypt$16384$742ff6e9853031286cd849ca45af8f27$19a78f0edadc0ad2124c85e54eca5dec9af4240370d8fbf347e7fdb57a42dacb"
  },
  {
   "hospital": "H-A",
@@ -95,42 +107,48 @@
   "user_id": "H-B-admission_officer",
   "name": "Amina (admission)",
   "role": "admission_officer",
-  "token": "tok-H-B-admission_officer"
+  "token": "tok-H-B-admission_officer",
+  "password": "scrypt$16384$c036b08f3aeac6a0c6dfe66dae46e990$3df75a291b3f0e9e42ddfc8ea20dcea06b17622521ff9ce64606dcd5e0b720f2"
  },
  {
   "hospital": "H-B",
   "user_id": "H-B-er_physician",
   "name": "Dr Kamel (ER)",
   "role": "er_physician",
-  "token": "tok-H-B-er_physician"
+  "token": "tok-H-B-er_physician",
+  "password": "scrypt$16384$c0d6761fcac6a8daae860858c7f84a42$cc20464e6a208a2a89946d868ad4990f71f1ba203cfc84b28611bf6bdf6d5f17"
  },
  {
   "hospital": "H-B",
   "user_id": "H-B-ward_nurse",
   "name": "Sara (cardio ward nurse)",
   "role": "ward_nurse",
-  "token": "tok-H-B-ward_nurse"
+  "token": "tok-H-B-ward_nurse",
+  "password": "scrypt$16384$99c9172e1d705061ac03a035e7d1905f$3c04de53e94c506a56baafd72536578ba2c0630d6061ec19c2c78b3ba5354cb3"
  },
  {
   "hospital": "H-B",
   "user_id": "H-B-ward_physician",
   "name": "Dr Leila (cardio)",
   "role": "ward_physician",
-  "token": "tok-H-B-ward_physician"
+  "token": "tok-H-B-ward_physician",
+  "password": "scrypt$16384$df79c3ad0214f401a7a46ed282b81c29$29f2ee62928a465837d0a6e57f2ffca10ee955dd2cde1907af3593c145b7e8ce"
  },
  {
   "hospital": "H-B",
   "user_id": "H-B-lab_technician",
   "name": "Mourad (lab tech)",
   "role": "lab_technician",
-  "token": "tok-H-B-lab_technician"
+  "token": "tok-H-B-lab_technician",
+  "password": "scrypt$16384$81ccf0c19bfd9832358b2ae1ee23321e$287d44c219ea4329b260ceda5ceaa7f8522eeea31c97e2a5fa19dc52caae09c3"
  },
  {
   "hospital": "H-B",
   "user_id": "H-B-lab_biologist",
   "name": "Dr Nadia (biologist)",
   "role": "lab_biologist",
-  "token": "tok-H-B-lab_biologist"
+  "token": "tok-H-B-lab_biologist",
+  "password": "scrypt$16384$b29b01d2751f5501b29a03a84b264982$51f2dd024a7f46e97d832d825838e8f38e5f4591d2cc294503aa83ff8b84c473"
  },
  {
   "hospital": "H-B",
@@ -144,42 +162,48 @@
   "user_id": "H-C-admission_officer",
   "name": "Amina (admission)",
   "role": "admission_officer",
-  "token": "tok-H-C-admission_officer"
+  "token": "tok-H-C-admission_officer",
+  "password": "scrypt$16384$facd456ed24ff7ce6bcea87f2c2bee0b$f6b582785ffa54731e4e25976d1b7916666cd74bee33386c8477eeb1f436dc1b"
  },
  {
   "hospital": "H-C",
   "user_id": "H-C-er_physician",
   "name": "Dr Kamel (ER)",
   "role": "er_physician",
-  "token": "tok-H-C-er_physician"
+  "token": "tok-H-C-er_physician",
+  "password": "scrypt$16384$2db7c69715dfb9810096b09e4489041c$0ccfc1c14b128775f6640665c299759810aaca7b83c619ca25e01714e0194374"
  },
  {
   "hospital": "H-C",
   "user_id": "H-C-ward_nurse",
   "name": "Sara (cardio ward nurse)",
   "role": "ward_nurse",
-  "token": "tok-H-C-ward_nurse"
+  "token": "tok-H-C-ward_nurse",
+  "password": "scrypt$16384$d66a47a3bf99e7f8bc40a2ee3be35499$8565e48e37e95a7b328bfe5c0d5118c4b415facede25bebb2cf21f6de7fa3e1b"
  },
  {
   "hospital": "H-C",
   "user_id": "H-C-ward_physician",
   "name": "Dr Leila (cardio)",
   "role": "ward_physician",
-  "token": "tok-H-C-ward_physician"
+  "token": "tok-H-C-ward_physician",
+  "password": "scrypt$16384$4b08f12e6e6b7817107bb7b2a8e9062d$eb37e00a747009776b4585e7d3b40198c75131d7689e5b84aff06d06ec4e1b7d"
  },
  {
   "hospital": "H-C",
   "user_id": "H-C-lab_technician",
   "name": "Mourad (lab tech)",
   "role": "lab_technician",
-  "token": "tok-H-C-lab_technician"
+  "token": "tok-H-C-lab_technician",
+  "password": "scrypt$16384$00b011a6877e1d50eea7758deb6c5f9d$a743c1dbc285412e020d22f6b154b0f1389134ebcfa48e7b48a338565de97ecf"
  },
  {
   "hospital": "H-C",
   "user_id": "H-C-lab_biologist",
   "name": "Dr Nadia (biologist)",
   "role": "lab_biologist",
-  "token": "tok-H-C-lab_biologist"
+  "token": "tok-H-C-lab_biologist",
+  "password": "scrypt$16384$19ad93853555d81ace2659637ebc22c5$24d94125f2d5cb1f5ec1e99404dfe1a2150db92f4bf2657c4696baa826dab3fc"
  },
  {
   "hospital": "H-C",
@@ -193,27 +217,31 @@
   "user_id": "H-A-lab_technician-2",
   "name": "Imane (lab tech)",
   "role": "lab_technician",
-  "token": "tok-H-A-lab_technician-2"
+  "token": "tok-H-A-lab_technician-2",
+  "password": "scrypt$16384$ae4fc74ba8f2275952a9426be2350fdd$c3395ecfb57d1bc5bffd93e37007f70975435f4887eec7b36146303b677fa9ef"
  },
  {
   "hospital": "H-A",
   "user_id": "H-A-privacy_officer",
   "name": "Nadia (privacy officer)",
   "role": "privacy_officer",
-  "token": "tok-H-A-privacy_officer"
+  "token": "tok-H-A-privacy_officer",
+  "password": "scrypt$16384$ed1eedecec0b7eb2e59e69d5c48af2df$b655fb38491b46e53c5ccb399966ea8eca694283cbc5d1eee6709a13e19e5eca"
  },
  {
   "hospital": "H-B",
   "user_id": "H-B-privacy_officer",
   "name": "Karima (privacy officer)",
   "role": "privacy_officer",
-  "token": "tok-H-B-privacy_officer"
+  "token": "tok-H-B-privacy_officer",
+  "password": "scrypt$16384$d77c909e1d0956c8e02f3f29465a7c94$cfc891126f7239df1e20e82840b790448cea8b5f8760be3acba8b765569fad10"
  },
  {
   "hospital": "H-C",
   "user_id": "H-C-privacy_officer",
   "name": "Sofiane (privacy officer)",
   "role": "privacy_officer",
-  "token": "tok-H-C-privacy_officer"
+  "token": "tok-H-C-privacy_officer",
+  "password": "scrypt$16384$782f546f55f3250e1aa1d82c214ae09a$d6a9fc3d26d75c4ed9a6674bd382610277ebab2f9d142dadef4cbda2bc8e25b4"
  }
 ]

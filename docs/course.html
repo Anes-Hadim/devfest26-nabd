@@ -87,7 +87,7 @@ code{font-size:14px;background:var(--paper);padding:1px 5px;border-radius:4px;ov
   <h1>Nabd <span class="ar">نبض</span>, explained in 9 lessons</h1>
   <p class="lede">How our system works, from one hospital to three, in plain words. Every lesson has a diagram: press <b>Play</b> to watch it, or <b>Next</b> to go one step at a time. It follows one patient, Karim, the same one as in our demo. About 20 minutes.</p>
   <ul class="toc">
-   <li><a href="#l1"><b>1</b>The story</a></li><li><a href="#l2"><b>2</b>One hospital</a></li><li><a href="#l3"><b>3</b>When a cable is cut</a></li><li><a href="#l4"><b>4</b>The shared notebook</a></li><li><a href="#l5"><b>5</b>Locked box, cut key</a></li><li><a href="#l6"><b>6</b>No trace, no key</a></li><li><a href="#l7"><b>7</b>When a hospital breaks</a></li><li><a href="#l8"><b>8</b>Pharmacies and clinics</a></li><li><a href="#l9"><b>9</b>Backup and restore</a></li><li><a href="#code"><b>+</b>Where it is in the code</a></li><li><a href="#python"><b>+</b>Why Python</a></li>
+   <li><a href="#l1"><b>1</b>The story</a></li><li><a href="#l2"><b>2</b>One hospital</a></li><li><a href="#l3"><b>3</b>When a cable is cut</a></li><li><a href="#l4"><b>4</b>The shared notebook</a></li><li><a href="#l5"><b>5</b>Locked box, cut key</a></li><li><a href="#l6"><b>6</b>No trace, no key</a></li><li><a href="#l7"><b>7</b>When a hospital breaks</a></li><li><a href="#l8"><b>8</b>Pharmacies and clinics</a></li><li><a href="#l9"><b>9</b>Backup and restore</a></li><li><a href="#code"><b>+</b>Where it is in the code</a></li><li><a href="#python"><b>+</b>Why Python</a></li><li><a href="hospital-core.html"><b>→</b>Deeper: inside one hospital</a></li>
   </ul>
  </div>
 </header>
@@ -227,7 +227,10 @@ code{font-size:14px;background:var(--paper);padding:1px 5px;border-radius:4px;ov
    <tr><td><code>nabd/gateway/crypto.py</code></td><td>Signatures, the locked box, the sealed key pieces, the key cut in three</td><td>4, 5</td></tr>
    <tr><td><code>nabd/gateway/node.py</code></td><td>The gateway: publish a file, read a file, the outbox, accepting a referral</td><td>5, 6, 7</td></tr>
    <tr><td><code>nabd/learner/client.py</code></td><td>The small program used by pharmacies, clinics and labs</td><td>8</td></tr>
+   <tr><td><code>nabd/core/worklist.py</code></td><td>Each department's to-do list, and how far each order got (lab, imaging, surgery, pharmacy)</td><td>2</td></tr>
+   <tr><td><code>nabd/shared/auth.py</code>, <code>scripts/accounts.py</code></td><td>Logging in with no internet: the password is checked on the PC, and the session is signed so every department of the hospital trusts it</td><td>2, 3</td></tr>
    <tr><td><code>scripts/backup.py</code></td><td>Backup, restore and the drill</td><td>9</td></tr>
+   <tr><td><code>scripts/control.py</code></td><td>Mission control: lets the dashboard crash, cut and rebuild parts of the demo</td><td>3, 7</td></tr>
    <tr><td><code>scripts/demo_journey.py</code></td><td>The whole story, run for real: <code>python scripts/nabd.py demo</code></td><td>All</td></tr>
   </tbody>
  </table></div>

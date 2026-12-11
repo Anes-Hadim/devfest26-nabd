@@ -96,6 +96,17 @@ def build_event(cmd: Command, user: dict, ctx) -> dict:
         res["result"] = [{"reference": f"Observation/{o}"} for o in obs_ids]
         res.setdefault("status", "final")
 
+    if cmd.type == "encounter.discharged":
+        res.setdefault("status", "finished")
+        if body.get("unit") and not body.get("pool_id"):
+            raise HTTPException(422, "body.pool_id required with body.unit")
+
+    if cmd.type == "specimen.sent":
+        body.setdefault("to_department", "lab")
+
+    if cmd.type in ("specimen.status.updated", "imaging.status.updated") and not res.get("status"):
+        raise HTTPException(422, "resource.status required")
+
     if cmd.type == "escrow.granted" and not body.get("holder"):
         raise HTTPException(422, "body.holder (department) required")
 

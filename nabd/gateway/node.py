@@ -70,6 +70,7 @@ class Gateway:
     def __init__(self, org: str, genesis: dict, keys: dict, data_dir: str, topology: dict | None,
                  users: dict, start_raft: bool = True):
         self.org, self.genesis, self.keys, self.users = org, genesis, keys, users
+        self.auth = None  # set by load_gateway: offline login, signed sessions
         self.me = genesis["members"][org]
         self.topology = topology or {}
         os.makedirs(data_dir, exist_ok=True)
@@ -526,6 +527,11 @@ class Gateway:
             pass   # the department will show the referral as still held; safe to retry
 
     def service_token(self) -> str:
+        auth = getattr(self, "auth", None)
+        if auth:  # signed session for the gateway's service account (works with demo tokens off)
+            svc = next((uid for uid, u in auth.by_id.items() if u["role"] == "gateway"), None)
+            if svc:
+                return auth.issue(svc, ttl=600)
         return next(t for t, u in self.users.items() if u["role"] == "gateway")
 
     # -------------------------------------------------------------- loop

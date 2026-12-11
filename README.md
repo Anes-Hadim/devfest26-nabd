@@ -20,13 +20,16 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python scripts/nabd.py demo           # wipe data, start 3 hospitals (11 departments + 3 gateways), run the full journey
                                       # repeatable: run it as many times as you like
-python -m pytest                      # invariants: escrow, ownership, idempotency, consensus state, crypto
+python -m pytest                      # 28 tests: escrow, ownership, idempotency, consensus state, crypto, login
+python scripts/control.py             # mission control on 127.0.0.1:8300 (lets the dashboard press the failure buttons)
 python scripts/nabd.py stop           # or: reset (wipe data, keep keys)
 ```
 
 API docs for any running node are at `http://127.0.0.1:<port>/docs`. Ports: H-A departments are 8101–8106, H-B 8111–8113, H-C 8121–8122, and gateways 8201–8203 (Raft on 9201–9203).
 
-## Failure controls (used by the demo and the future chaos panel)
+## Failure controls (used by the demo and the mission-control dashboard)
+
+The dashboard calls the same commands through `scripts/control.py` (see [docs/API.md](docs/API.md#4-mission-control-helper-port-8300-demo-machine-only)).
 
 | Command | Simulates |
 |---|---|
@@ -102,9 +105,37 @@ python scripts/backup.py drill H-A                          # all of the above, 
 | Restore refused: "is running" | The hospital is still up | `nabd.py stop H-A` first |
 | Restore refused: "corrupted or modified" | The backup does not match its manifest | Use an older backup; investigate the storage |
 
+## Staff login (offline)
+
+Staff log in on any department PC with a user name and password; there is no outside identity provider. Passwords are stored as scrypt hashes. The session is signed with the hospital's secret, so every department PC and the gateway of that hospital accept it without asking a server, even when the LAN is cut. Other hospitals refuse it. Five wrong passwords lock the account on that PC for 60 seconds.
+
+```bash
+python scripts/accounts.py list                                         # who has a password
+python scripts/accounts.py add H-A H-A-nurse-2 "Lina (ward nurse)" ward_nurse
+python scripts/accounts.py passwd H-A-er_nurse
+```
+
+Demo accounts: the user name is the `user_id` in `fixtures/users.json` (for example `H-A-er_nurse`), and the password is `nabd-demo`. **At installation:** set your own `session_secret` in `config/<hospital>.json` (or `NABD_SESSION_SECRET`), give every account a real password, and set `NABD_ALLOW_DEMO_TOKENS=0` so the fixed demo tokens stop working.
+
+## Scaling to more hospitals
+
+Today every voting hospital votes on every line of the shared log and holds a key piece of every shared record. That is right for 3 to 7 hospitals, not for 100. The plan for a national rollout, and what already exists for it:
+
+* **A voting group of 5 to 7 hospitals per health region** (for example the CHUs and EHSs of neighbouring wilayas). Five voters survive two failures, seven survive three. A commit waits for the fastest majority, so adding voters beyond that buys little safety and costs time.
+* **The other hospitals of the region join as non-voting members.** This is the mechanism clinics, labs and pharmacies already use (`nabd/learner/`, voted in by the majority, with a scope). They publish and read shared records. They do not vote and hold no key pieces. They remain fully independent for their own work: their departments and records never depend on the group.
+* **Cost per record does not grow with the number of hospitals.** A record is one encrypted copy plus one key piece per voter, and the key needs a majority of voters. The shared log holds only short index lines (who shared what, who read it), never medical data. Everyday hospital work never leaves the hospital, so the group's load is driven by referrals and reads.
+* **Between regions** (a referral from Oran to Algiers), the sending hospital is enrolled as a non-voting member of the destination region's group and publishes there. This is the same code path as a learner. It is designed, not built.
+* **What a new site configures:** `config/<hospital>.json` (departments and addresses), its staff accounts, and its keys (`genesis.py --only`). Everything else is the same installation. Records are HL7 FHIR R4, so an existing hospital system that speaks FHIR can publish through the gateway.
+
 ## API for the UI
 
 Every endpoint the UI uses, with the role allowed and a real example response: [docs/API.md](docs/API.md).
+
+## Explainers for the team and the judges
+
+* [docs/course.html](docs/course.html): the whole system in 9 animated lessons, following one patient.
+* [docs/hospital-core.html](docs/hospital-core.html): a deeper look inside one hospital.
+* [docs/problem-research.html](docs/problem-research.html): the problem tree, the problem statement, and existing approaches compared.
 
 ## Security
 
@@ -116,12 +147,14 @@ The privacy and security audit is in [docs/SECURITY-AUDIT.md](docs/SECURITY-AUDI
 nabd/shared/catalog.py   the operations catalog: event types, safety classes, roles, read scopes
 nabd/shared/events.py    the event envelope (FHIR R4 resource + provenance)
 nabd/shared/hlc.py       hybrid logical clock
-nabd/core/               department node: store (log + projection + escrow), rules, HTTP API
+nabd/shared/auth.py      offline login: scrypt passwords, signed sessions, lockout
+nabd/core/               department node: store (log + projection + escrow), rules, worklists, HTTP API
 nabd/gateway/            peer gateway: state (index state machine), ledger (Raft), crypto, node, HTTP API
 nabd/learner/            light client for clinics / labs / pharmacies (non-voting, no key shares)
-scripts/                 genesis.py (keys + network), enroll.py (vote in a participant), backup.py (backup, restore, drill), nabd.py (process control), demo_journey.py
+scripts/                 genesis.py (keys + network), enroll.py (vote in a participant), backup.py (backup, restore, drill),
+                         accounts.py (staff accounts), nabd.py (process control), control.py (mission control), demo_journey.py
 config/                  hospital topologies + genesis.json (public keys)
-fixtures/users.json      synthetic staff accounts (one per role)
+fixtures/users.json      synthetic staff accounts (one per role), scrypt hashes of the demo password
 tests/                   unit tests, no network needed
 ```
 
@@ -132,8 +165,10 @@ tests/                   unit tests, no network needed
 | Hospital core: schema, replication, escrow, ownership, RBAC, audit | ✅ skeleton working and tested |
 | Peer network: Raft index, encrypted sharing, access control, isolation, reconciliation | ✅ skeleton working and tested |
 | Secondary participants (enrollment by vote, scoped access) + receiving-side referral import + recovery metrics | ✅ in the demo |
-| Staff UI (FR/AR) + mission-control dashboard | ⏳ team C/D |
-| Privacy & security audit, solution document, video | ⏳ |
+| Offline login, worklists and order status, discharge that frees the bed, handover notes, specimen and imaging status | ✅ in the demo |
+| Mission-control helper (failure buttons for the dashboard), security audit for one hospital, scaling plan | ✅ |
+| Staff UI (FR/AR) + mission-control dashboard | ⏳ UI phase |
+| Solution document, video | ⏳ |
 | Backup/restore with drill, troubleshooting, security audit (peer network part) | ✅ |
 | Break-glass review, per-hospital key generation, architecture diagram, frozen API for the UI | ✅ |
 | Docker Compose deployment | ⏳ optional |
