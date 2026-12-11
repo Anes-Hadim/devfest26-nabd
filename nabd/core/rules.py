@@ -118,6 +118,14 @@ def build_event(cmd: Command, user: dict, ctx) -> dict:
         res["identifier"] = ids
         res.setdefault("active", True)
 
+    if cmd.type == "patient.updated" and "identifier" in res:
+        # a NIN added later (provisional record) becomes matchable like one given at registration
+        ids = [i for i in res["identifier"] if i.get("system") != "urn:nabd:match"]
+        for ident in list(ids):
+            if ident.get("system") in ("urn:dz:nin", "urn:dz:chifa") and ident.get("value"):
+                ids.append({"system": "urn:nabd:match", "value": match_key(ident["value"], ctx.match_secret)})
+        res["identifier"] = ids
+
     if cmd.type == "lab.result.verified":
         obs_ids = body.get("observation_ids") or []
         if not obs_ids:

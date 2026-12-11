@@ -28,6 +28,16 @@ python scripts/control.py             # mission control on 127.0.0.1:8300 (lets 
 python scripts/nabd.py stop           # or: reset (wipe data, keep keys)
 ```
 
+Staff interface (French / Arabic), Node 20+, built once:
+
+```bash
+cd ui && npm install && npm run build && cd ..   # static site in ui/out, no Internet needed afterwards
+python scripts/nabd.py demo                      # each department PC now serves it: http://127.0.0.1:8101 (admission),
+                                                 # 8103 (lab), 8111 (H-B admission)... sample accounts on the login page, password nabd-demo
+```
+
+For UI development, `cd ui && npm run dev` serves it on http://localhost:3000 with a PC switcher on the login page.
+
 API docs for any running node are at `http://127.0.0.1:<port>/docs`. Ports: H-A departments are 8101–8107 (admission, ward, lab, pharmacy, surgery, radiology, maternity), H-B 8111–8114 (admission, ward, lab, surgery), H-C 8121–8122, and gateways 8201–8203 (Raft on 9201–9203).
 
 **Configuration.** One file per hospital, `config/<hospital>.json`: its departments and their addresses, its gateway, the LAN token, the session secret, the time after which a copy is shown as stale, `civil_status_birth_days` (5, or 20 for a hospital in a southern wilaya) and `public_holidays` (the year's religious holidays, which move each year; fixed national holidays are built in). The network of hospitals is `config/genesis.json` (public keys only, see Peer enrollment). Environment variables override the secrets: `NABD_LAN_TOKEN`, `NABD_SESSION_SECRET`, `NABD_ADMIN_TOKEN`, `NABD_ALLOW_DEMO_TOKENS`, `NABD_RAFT_SECRET`.
@@ -136,6 +146,25 @@ Today every voting hospital votes on every line of the shared log and holds a ke
 * **Between regions** (a referral from Oran to Algiers), the sending hospital is enrolled as a non-voting member of the destination region's group and publishes there. This is the same code path as a learner. It is designed, not built.
 * **What a new site configures:** `config/<hospital>.json` (departments and addresses), its staff accounts, and its keys (`genesis.py --only`). Everything else is the same installation. Records are HL7 FHIR R4, so an existing hospital system that speaks FHIR can publish through the gateway.
 
+## Staff interface
+
+One screen per job, in French or Arabic, built to work with no Internet (fonts and code are bundled, no CDN).
+
+| Screen | For | What it does |
+|---|---|---|
+| À faire | every clinical role | What this department must do now, late items first. Each row has one button that performs its next step, already filled in for that patient and order. |
+| Nouvelle saisie (key N) | every role that records | The 42 operations staff perform, grouped and searchable. Only lists what this role may do on this PC; refusals from the server are shown in plain words. |
+| Patients, dossier | clinical roles, admission | Patient file; every line says which department it comes from and how old the copy is. Admission also sees possible duplicates (same NIN, or same name and birth date) and merges them; the merged record points to the kept one, nothing is erased. |
+| Lits et stock | everyone | Beds, operating-room slots and stock, and which department controls each. |
+| Entre hôpitaux | admission, clinicians | Incoming transfers (accept in one click), reading a shared record with its proof of origin, emergency (break-glass) reads. |
+| Accès d'urgence | privacy officer | Review of emergency reads of this hospital's records; the verdict goes into the shared log. |
+| Activité | manager, admission | Counts only, no patient names. |
+| Réseau | everyone | This PC's links, the hospitals' agreement state, measured failure scenarios. |
+| Guide | everyone | Two-minute guide, tailored to the role. |
+| Démonstration | demo machine | The failure scenarios as buttons, each with what to watch on screen (needs `scripts/control.py`). |
+
+Build for a hospital install with `NEXT_PUBLIC_NABD_DEMO=off npm run build` (hides the sample accounts and the demonstration screen); the static site is in `ui/out`.
+
 ## API for the UI
 
 Every endpoint the UI uses, with the role allowed and a real example response: [docs/API.md](docs/API.md).
@@ -181,7 +210,7 @@ tests/                   unit tests, no network needed
 | Operations, handoffs and assumptions ([docs/OPERATIONS.md](docs/OPERATIONS.md)); equipment, training, governance and limits ([docs/PILOT.md](docs/PILOT.md)) | ✅ |
 | Legal rules checked by the team: consent and refusal (Law 18-11 art. 343–344), birth deadline counting (Ordonnance 70-20 art. 61 as amended by Law 14-08) | ✅ enforced and tested |
 | Clean install from a fresh clone, following only this README (venv, install, demo, tests) | ✅ passed on macOS, 2026-12-11; to repeat on Linux and Windows by a teammate |
-| Staff UI (FR/AR) + mission-control dashboard | ⏳ UI phase |
+| Staff UI (FR/AR) + mission-control dashboard | ✅ |
 | Solution document, video | ⏳ |
 | Backup/restore with drill, troubleshooting, security audit (peer network part) | ✅ |
 | Break-glass review, per-hospital key generation, architecture diagram, frozen API for the UI | ✅ |

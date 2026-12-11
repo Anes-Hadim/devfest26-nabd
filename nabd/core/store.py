@@ -80,12 +80,43 @@ def _patient_of(resource: dict) -> str | None:
     return None
 
 
+class _Rows(list):
+    """A fully read result: safe to use after the lock is released."""
+
+    def fetchone(self):
+        return self[0] if self else None
+
+    def fetchall(self):
+        return list(self)
+
+
+class _LockedDB:
+    """One SQLite connection shared by FastAPI's worker threads and the gossip
+    loop. sqlite3 objects are not safe to use from two threads at once (the
+    symptoms were `InterfaceError: bad parameter or other API misuse` and 500s
+    on reads under load), so every statement runs under the store's lock and
+    its rows are read before the lock is released. Transactions already hold
+    the same (re-entrant) lock around BEGIN ... COMMIT."""
+
+    def __init__(self, conn: sqlite3.Connection, lock: threading.RLock):
+        self._conn, self._lock = conn, lock
+
+    def execute(self, sql: str, params=()):
+        with self._lock:
+            return _Rows(self._conn.execute(sql, params).fetchall())
+
+    def executescript(self, script: str):
+        with self._lock:
+            return self._conn.executescript(script)
+
+
 class Store:
     def __init__(self, path: str, department: str):
         self.department = department
         self.lock = threading.RLock()
-        self.db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
-        self.db.row_factory = sqlite3.Row
+        conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+        conn.row_factory = sqlite3.Row
+        self.db = _LockedDB(conn, self.lock)
         self.db.executescript(SCHEMA)
 
     # ------------------------------------------------------------------ log
