@@ -8,17 +8,7 @@ When the network, a department or a whole hospital goes down, Algerian hospitals
 
 ## Architecture
 
-```
- Hospital A ───────────────────────────────────────────────────────────────┐
- │ admission  ward  lab  pharmacy  surgery  radiology   (one process + one  │
- │     └──────── pull-based gossip of FHIR events ────────┘    SQLite each)  │
- │                         │ (LAN)                                          │
- │                  gateway A: Raft node · encrypted blobs · key share      │
- └─────────────────────────┼────────────────────────────────────────────────┘
-          Raft (majority)  │   signed peer HTTP
-          gateway B ───────┼─────── gateway C
-          clinics / labs / pharmacies = non-voting participants (scoped)
-```
+![Nabd architecture: six department programs per hospital, a gateway per hospital, three hospitals agreeing by majority, pharmacies and clinics as light clients](docs/architecture.svg)
 
 * **Inside a hospital** ([docs/TEAM-CORE.md](docs/TEAM-CORE.md)). Every department runs the same program with its own database. Each operation has a safety class (APPEND, OWNER, ESCROW or HOLD) that decides what may happen during an outage. Beds, operating-room slots and drug stock use escrow quotas, so the same unit can never be booked twice, even offline.
 * **Between hospitals** ([docs/TEAM-DISTRIBUTED.md](docs/TEAM-DISTRIBUTED.md)). Raft replicates a signed, hash-chained index of the shared patient file. Each document is AES-encrypted and its key is split 2-of-3 across hospitals with Shamir's scheme. A hospital releases its share only after the access request has been committed to the index.
@@ -65,7 +55,17 @@ python scripts/enroll.py status                        # members and their statu
 
 `--put` is the scope: the only resource types the participant may publish. Reads are decided per record by the record's policy (organizations, roles, purposes). A secondary participant can never use emergency break-glass access. Before enrollment, its entries are refused at the gateway and never reach the log.
 
-**A new voting hospital.** Each hospital runs `scripts/genesis.py` on its own machine, so private keys never leave it. The founding hospitals then exchange public keys and agree on the combined `config/genesis.json`. To add a hospital later, the hospitals vote with `member.propose` / `member.approve`, then restart their Raft nodes with the new partner list, one at a time. That is a planned maintenance operation. The prototype runs PySyncObj with dynamic membership change switched off.
+**Founding hospitals.** Each hospital makes its own keys on its own machine, so private keys never leave it:
+
+```bash
+python scripts/genesis.py --only H-A          # at CHU A: private keys stay in data/keys/H-A.json
+# send config/members/H-A.public.json to the other hospitals (it holds no secret)
+python scripts/genesis.py --combine config/members/*.public.json   # same command at every hospital
+```
+
+`--combine` prints a **genesis fingerprint**. The directors read it to each other over the phone: if one character differs, someone received a tampered file. It refuses a network with fewer than 3 voting hospitals, so that one can fail and a majority remains. (`python scripts/genesis.py` with no option does all of this on one machine, for the demo.)
+
+**A new voting hospital later.** The hospitals vote with `member.propose` / `member.approve`, then restart their Raft nodes with the new partner list, one at a time. That is a planned maintenance operation; the prototype runs PySyncObj with dynamic membership change switched off.
 
 ## Backup and restore
 
@@ -102,6 +102,10 @@ python scripts/backup.py drill H-A                          # all of the above, 
 | Restore refused: "is running" | The hospital is still up | `nabd.py stop H-A` first |
 | Restore refused: "corrupted or modified" | The backup does not match its manifest | Use an older backup; investigate the storage |
 
+## API for the UI
+
+Every endpoint the UI uses, with the role allowed and a real example response: [docs/API.md](docs/API.md).
+
 ## Security
 
 The privacy and security audit is in [docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md). For every component and data flow it gives the data touched, who can access it, the main risks, the controls, how each control was tested, and the remaining risk.
@@ -131,6 +135,7 @@ tests/                   unit tests, no network needed
 | Staff UI (FR/AR) + mission-control dashboard | ⏳ team C/D |
 | Privacy & security audit, solution document, video | ⏳ |
 | Backup/restore with drill, troubleshooting, security audit (peer network part) | ✅ |
+| Break-glass review, per-hospital key generation, architecture diagram, frozen API for the UI | ✅ |
 | Docker Compose deployment | ⏳ optional |
 
 ## Credits and license

@@ -52,6 +52,7 @@ ROLES: dict[str, str] = {
     "radiographer": "radiology",
     "radiologist": "radiology",
     "gateway": "*",  # the hospital's peer gateway (a service account)
+    "privacy_officer": "governance",  # reviews emergency access; works on no department node
 }
 
 PHYSICIANS = {"er_physician", "ward_physician", "surgeon"}

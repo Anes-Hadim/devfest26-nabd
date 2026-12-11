@@ -194,5 +194,26 @@
   "name": "Imane (lab tech)",
   "role": "lab_technician",
   "token": "tok-H-A-lab_technician-2"
+ },
+ {
+  "hospital": "H-A",
+  "user_id": "H-A-privacy_officer",
+  "name": "Nadia (privacy officer)",
+  "role": "privacy_officer",
+  "token": "tok-H-A-privacy_officer"
+ },
+ {
+  "hospital": "H-B",
+  "user_id": "H-B-privacy_officer",
+  "name": "Karima (privacy officer)",
+  "role": "privacy_officer",
+  "token": "tok-H-B-privacy_officer"
+ },
+ {
+  "hospital": "H-C",
+  "user_id": "H-C-privacy_officer",
+  "name": "Sofiane (privacy officer)",
+  "role": "privacy_officer",
+  "token": "tok-H-C-privacy_officer"
  }
 ]

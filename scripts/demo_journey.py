@@ -197,6 +197,14 @@ r = http.post(f"{GW['H-B']}/access", headers=tok("H-B", "lab_technician"), json=
 print(f"  {OK if not r['granted'] else NO} H-B lab technician (role): {r['reason']} (audit height {r['audit_height']})")
 r = http.post(f"{GW['H-C']}/access", headers=tok("H-C", "er_physician"), json={"record_id": record, "purpose": "emergency"}).json()
 print(f"  {OK} H-C ER physician, purpose=emergency: break-glass={r.get('break_glass')} (allowed, flagged for review)")
+pend = http.get(f"{GW['H-A']}/index/break-glass", headers=tok("H-A", "privacy_officer")).json()["items"]
+print(f"  {OK if len(pend) == 1 else NO} CHU A's privacy officer sees {len(pend)} emergency read of A's records to review "
+      f"(by {pend[0]['by_org']}, {pend[0]['by_user']['role']})")
+rv = http.post(f"{GW['H-A']}/index/break-glass/{pend[0]['request_id']}/review", headers=tok("H-A", "privacy_officer"),
+               json={"verdict": "justified", "note": "patient unconscious at H-C emergency"}).json()
+left = http.get(f"{GW['H-A']}/index/break-glass", headers=tok("H-A", "privacy_officer")).json()["items"]
+print(f"  {OK if rv['status'] == 'accepted' and not left else NO} review recorded in the shared log: {rv['reason']} "
+      f"(audit height {rv['height']}), {len(left)} left to review")
 
 step("7. Secondary participants: a pharmacy enrolled by majority vote, limited to its work")
 hosp = dict(GW)
