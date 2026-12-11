@@ -149,7 +149,7 @@ One screen per job, in French or Arabic, built to work with no Internet (fonts a
 | Screen | For | What it does |
 |---|---|---|
 | À faire | every clinical role | What this department must do now, late items first. Each row has one button that performs its next step, already filled in for that patient and order. |
-| Nouvelle saisie (key N) | every role that records | The 38 operations a role may perform, grouped and searchable. Only lists what this role may do on this PC; refusals from the server are shown in plain words. |
+| Nouvelle saisie (key N) | every role that records | The 42 operations staff perform, grouped and searchable. Only lists what this role may do on this PC; refusals from the server are shown in plain words. |
 | Patients, dossier | clinical roles | Patient file; every line says which department it comes from and how old the copy is. |
 | Lits et stock | everyone | Beds, operating-room slots and stock, and which department controls each. |
 | Entre hôpitaux | admission, clinicians | Incoming transfers (accept in one click), reading a shared record with its proof of origin, emergency (break-glass) reads. |
