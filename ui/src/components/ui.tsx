@@ -10,7 +10,9 @@ import { fill, useI18n } from "@/i18n";
 import { useFormat } from "@/i18n/format";
 import { orderKind, stepLabel, term } from "@/i18n/operations";
 import { deptName } from "@/i18n/places";
-import { IconCheck, IconClock, IconHistory } from "@/components/icons";
+import { IconCheck, IconChevron, IconClock, IconHistory } from "@/components/icons";
+import { openAction, useNextAction } from "@/actions/open";
+import { specOf } from "@/actions/specs";
 
 const LAMP: Record<LinkState, string> = {
   checking: "bg-ink-faint/40",
@@ -233,6 +235,7 @@ export function OrderRow({
   const marker = o.done ? "bg-sign" : o.overdue || refused ? "bg-alert" : o.due_by ? "bg-lamp-warn" : "bg-line";
   const isPatient = o.order.ref === `Patient/${o.order.patient}`;
   const href = o.order.patient ? `/patient/?id=${encodeURIComponent(o.order.patient)}` : null;
+  const action = useNextAction()(o.done ? null : o.next_step);
   return (
     <div className="arrive relative grid gap-x-8 gap-y-2.5 py-3.5 pe-4 ps-5 transition-colors hover:bg-hover/60 md:grid-cols-[minmax(0,1fr)_minmax(13rem,20rem)]">
       <span aria-hidden className={`absolute inset-y-3 start-0 w-[3px] rounded-e ${marker}`} />
@@ -274,6 +277,13 @@ export function OrderRow({
             o.next_step && <span className="text-ink-soft">{fill(t.work.next, { step: stepLabel(o.next_step, lang) })}</span>
           )}
         </p>
+        {action && (
+          <button type="button" onClick={() => openAction({ type: action, patient: o.order.patient, order: o.order.ref })}
+            className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-md bg-sign px-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-sign-deep">
+            {specOf(action)?.label[lang]}
+            <IconChevron size={14} className="rtl:-scale-x-100" />
+          </button>
+        )}
       </div>
     </div>
   );

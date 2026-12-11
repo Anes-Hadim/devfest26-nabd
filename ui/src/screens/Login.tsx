@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { DEMO } from "@/demo";
 import { api, ApiError, Unreachable } from "@/api/client";
-import { DEMO_PASSWORD, DEMO_USERS, ROLE_DEPARTMENT, wrongDepartment } from "@/api/roles";
+import { DEMO_PASSWORD, DEMO_USERS, ROLE_DEPARTMENT, homeFor, wrongDepartment } from "@/api/roles";
 import { NODES, nodeIsFixed, nodeUrl, setNodeUrl } from "@/api/nodes";
 import { useNodeStatus } from "@/api/useNodeStatus";
 import { useAuth } from "@/auth/AuthContext";
@@ -20,7 +21,7 @@ type Problem =
   | { kind: "wrongDept"; dept: string }
   | { kind: "other"; detail: string };
 
-const SHOW_DEMO = process.env.NODE_ENV === "development";
+const SHOW_DEMO = DEMO;
 
 /** The backend says "too many attempts; try again in 42 s". */
 function lockSeconds(detail: string): number | null {
@@ -55,7 +56,7 @@ export default function Login() {
 
   // Already signed in (e.g. back button): go home.
   useEffect(() => {
-    if (ready && user) router.replace("/home");
+    if (ready && user) router.replace(homeFor(user.role));
   }, [ready, user, router]);
 
   useEffect(() => userRef.current?.focus(), []);
@@ -104,7 +105,7 @@ export default function Login() {
         return;
       }
       signIn(out.token, out.user);
-      router.replace("/home");
+      router.replace(homeFor(out.user.role));
     } catch (err) {
       if (err instanceof Unreachable) setProblem({ kind: "unreachable" });
       else if (err instanceof ApiError && err.status === 401) {

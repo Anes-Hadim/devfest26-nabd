@@ -11,7 +11,8 @@ import { usePoll } from "@/api/usePoll";
 import { useAuth } from "@/auth/AuthContext";
 import AppShell from "@/components/AppShell";
 import HistoryDrawer from "@/components/HistoryDrawer";
-import { IconBack } from "@/components/icons";
+import { IconBack, IconPlus } from "@/components/icons";
+import { openAction, useAllowedSpecs } from "@/actions/open";
 import { Empty, LoadState, OrderRow, Provenance, Section, Tag } from "@/components/ui";
 import { usePatients } from "@/api/usePatients";
 import { fill, useI18n } from "@/i18n";
@@ -77,6 +78,7 @@ function Entry({ item, title, value, sub, onHistory, emphasis }: {
 
 function Content() {
   const { t, lang } = useI18n();
+  const allowedSpecs = useAllowedSpecs();
   const fmt = useFormat();
   const age = useAge();
   const { user } = useAuth();
@@ -132,6 +134,7 @@ function Content() {
   const notes = [...(lists.Communication ?? [])].sort(byTime);
   const meds = [...(lists.MedicationRequest ?? []), ...(lists.MedicationDispense ?? []), ...(lists.MedicationAdministration ?? [])].sort(byTime);
   const specimens = [...(lists.Specimen ?? [])].sort(byTime);
+  const canAct = allowedSpecs.some((x) => x.needsPatient);
   const obsStatus = (s?: string) => (s === "final" ? t.file.final : s === "preliminary" ? t.file.preliminary : s === "amended" ? t.file.amended : s ?? "");
 
   return (
@@ -142,7 +145,15 @@ function Content() {
       <section aria-label={name} className="mb-8 grid gap-x-10 gap-y-6 border-b border-line pb-7 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0">
           <p className="eyebrow mb-1.5">{[sex, age(p.birthDate)].filter(Boolean).join(" · ")}</p>
-          <h1 className="text-3xl font-semibold tracking-[-0.02em]">{name}</h1>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+            <h1 className="text-3xl font-semibold tracking-[-0.02em]">{name}</h1>
+            {canAct && (
+              <button type="button" onClick={() => openAction({ patient: p.id })}
+                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-rule bg-white px-3 text-sm font-medium text-ink transition-colors hover:border-sign hover:text-sign">
+                <IconPlus size={16} /> {t.ui.forThis}
+              </button>
+            )}
+          </div>
           <dl className="mt-5 grid grid-cols-2 gap-x-8 gap-y-3 text-sm sm:flex sm:flex-wrap">
             {p.birthDate && (
               <div>

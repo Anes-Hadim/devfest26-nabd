@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api } from "@/api/client";
 import { ageParts, displayName, hlcMs, refId } from "@/api/fhir";
@@ -9,6 +9,7 @@ import { usePoll } from "@/api/usePoll";
 import { useAuth } from "@/auth/AuthContext";
 import AppShell from "@/components/AppShell";
 import { Empty, LoadState, OrderRow, PageHeader, Section } from "@/components/ui";
+import { IconClose, IconHelp } from "@/components/icons";
 import { fill, useI18n } from "@/i18n";
 import { useFormat } from "@/i18n/format";
 import { deptName } from "@/i18n/places";
@@ -27,6 +28,12 @@ function Content() {
   const { user } = useAuth();
   const age = useAge();
   const [includeDone, setIncludeDone] = useState(false);
+  const [tip, setTip] = useState(false);
+  useEffect(() => setTip(!localStorage.getItem("nabd.guideSeen")), []);
+  const hideTip = () => {
+    localStorage.setItem("nabd.guideSeen", "1");
+    setTip(false);
+  };
   const wl = usePoll((tok) => api.worklist(tok, includeDone), [includeDone], 8000);
   const { byId } = usePatients();
   const name = (id: string | null) => (id ? (byId.has(refId(id)) ? displayName(byId.get(refId(id))!.resource) : t.common.unknownPatient) : undefined);
@@ -50,6 +57,18 @@ function Content() {
           </div>
         }
       />
+      {tip && (
+        <div className="arrive -mt-3 mb-6 flex items-center gap-3 rounded-md bg-sign-tint px-4 py-2.5 text-sm">
+          <IconHelp size={18} className="shrink-0 text-sign" />
+          <p className="flex-1">
+            {t.work.tip}{" "}
+            <Link href="/guide/" onClick={hideTip} className="font-semibold text-sign underline underline-offset-4">{t.work.tipLink}</Link>
+          </p>
+          <button type="button" onClick={hideTip} aria-label={t.common.close} className="grid size-7 place-items-center rounded text-ink-soft hover:bg-white/70">
+            <IconClose size={16} />
+          </button>
+        </div>
+      )}
 
       {w && (
         <dl className="mb-8 grid grid-cols-2 gap-px overflow-hidden rounded-lg bg-line shadow-panel sm:grid-cols-4">
