@@ -10,6 +10,7 @@ import DemoAccounts from "@/components/DemoAccounts";
 import DepartmentSign from "@/components/DepartmentSign";
 import LanguageSwitch from "@/components/LanguageSwitch";
 import { fill, useI18n } from "@/i18n";
+import { useFormat } from "@/i18n/format";
 import { deptName } from "@/i18n/places";
 
 type Problem =
@@ -38,6 +39,9 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [caps, setCaps] = useState(false);
+  const [clock, setClock] = useState<number | null>(null);
+  const fmt = useFormat();
   const userRef = useRef<HTMLInputElement>(null);
   const passRef = useRef<HTMLInputElement>(null);
 
@@ -47,6 +51,13 @@ export default function Login() {
   }, [ready, user, router]);
 
   useEffect(() => userRef.current?.focus(), []);
+
+  // The time of day, for staff on shift (set after load so the static HTML stays neutral).
+  useEffect(() => {
+    setClock(Date.now());
+    const id = setInterval(() => setClock(Date.now()), 15000);
+    return () => clearInterval(id);
+  }, []);
 
   // Tick the lock countdown.
   const lockedLeft = problem?.kind === "locked" ? Math.max(0, Math.ceil((problem.until - now) / 1000)) : 0;
@@ -125,91 +136,118 @@ export default function Login() {
     <div className="grid min-h-dvh grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
       <DepartmentSign status={status} state={state} />
 
-      <main className="flex flex-col px-6 py-6 sm:px-10 lg:px-16 lg:py-12">
-        <div className="flex justify-end">
+      <main className="flex min-h-dvh flex-col px-6 py-6 sm:px-10 lg:px-16 lg:py-10">
+        <div className="flex items-center justify-between gap-4">
+          <p className="text-base text-ink-soft" suppressHydrationWarning>
+            {clock && (
+              <>
+                <span className="first-letter:uppercase inline-block">{fmt.longDate(clock)}</span>
+                <span className="ms-3 font-bold tabular-nums text-ink">{fmt.hm(clock)}</span>
+              </>
+            )}
+          </p>
           <LanguageSwitch />
         </div>
 
-        <div className="my-auto w-full max-w-[28rem] py-10">
-          <h1 className="text-2xl font-bold leading-tight">{t.form.title}</h1>
-          <p className="mt-2 mb-8 text-lg text-ink-soft">{t.form.intro}</p>
+        <div className="my-auto w-full max-w-[30rem] py-10">
+          <div className="rounded-xl border border-line bg-white px-6 py-8 sm:px-10 sm:py-10">
+            <h1 className="text-2xl font-bold leading-tight tracking-[-0.015em]">{t.form.title}</h1>
+            <p className="mt-2 mb-8 text-lg text-ink-soft">{t.form.intro}</p>
 
-          <form onSubmit={submit} noValidate className="flex flex-col gap-5">
-            <div>
-              <label htmlFor="username" className="mb-1.5 block text-base font-bold">
-                {t.form.username}
-              </label>
-              <input
-                ref={userRef}
-                id="username"
-                name="username"
-                dir="ltr"
-                autoComplete="username"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                aria-describedby="username-hint"
-                aria-invalid={problem?.kind === "wrongPassword" || undefined}
-                className="h-13 w-full rounded-md border-2 border-rule bg-white px-3.5 text-lg text-ink placeholder:text-ink-soft/70 focus:border-sign"
-                placeholder="H-A-…"
-              />
-              <p id="username-hint" className="mt-1 text-sm text-ink-soft">
-                {t.form.usernameHint}
-              </p>
-            </div>
+            <form onSubmit={submit} noValidate className="flex flex-col gap-6">
+              <div>
+                <label htmlFor="username" className="mb-2 block text-base font-bold">
+                  {t.form.username}
+                </label>
+                <div dir="ltr" className="relative">
+                  <FieldIcon kind="user" />
+                  <input
+                    ref={userRef}
+                    id="username"
+                    name="username"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    aria-describedby="username-hint"
+                    aria-invalid={problem?.kind === "wrongPassword" || undefined}
+                    className="h-14 w-full rounded-lg border-2 border-rule bg-white pe-4 ps-12 text-lg text-ink placeholder:text-ink-soft/60 hover:border-ink-soft focus:border-sign aria-[invalid]:border-alert"
+                    placeholder="H-A-…"
+                  />
+                </div>
+                <p id="username-hint" className="mt-1.5 text-sm text-ink-soft">
+                  {t.form.usernameHint}
+                </p>
+              </div>
 
-            <div>
-              <label htmlFor="password" className="mb-1.5 block text-base font-bold">
-                {t.form.password}
-              </label>
-              <div className="relative">
-                <input
-                  ref={passRef}
-                  id="password"
-                  name="password"
-                  dir="ltr"
-                  type={reveal ? "text" : "password"}
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  aria-invalid={problem?.kind === "wrongPassword" || undefined}
-                  className="h-13 w-full rounded-md border-2 border-rule bg-white pe-14 ps-3.5 text-lg text-ink focus:border-sign"
-                />
-                <button
-                  type="button"
-                  onClick={() => setReveal((r) => !r)}
-                  aria-label={reveal ? t.form.hide : t.form.show}
-                  aria-pressed={reveal}
-                  aria-controls="password"
-                  className="absolute inset-y-1 end-1 flex w-11 items-center justify-center rounded text-ink-soft hover:text-sign"
+              <div>
+                <label htmlFor="password" className="mb-2 block text-base font-bold">
+                  {t.form.password}
+                </label>
+                <div dir="ltr" className="relative">
+                  <FieldIcon kind="lock" />
+                  <input
+                    ref={passRef}
+                    id="password"
+                    name="password"
+                    type={reveal ? "text" : "password"}
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    onKeyDown={(e) => setCaps(e.getModifierState("CapsLock"))}
+                    onKeyUp={(e) => setCaps(e.getModifierState("CapsLock"))}
+                    onBlur={() => setCaps(false)}
+                    aria-describedby={caps ? "caps" : undefined}
+                    aria-invalid={problem?.kind === "wrongPassword" || undefined}
+                    className="h-14 w-full rounded-lg border-2 border-rule bg-white pe-14 ps-12 text-lg text-ink hover:border-ink-soft focus:border-sign aria-[invalid]:border-alert"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setReveal((r) => !r)}
+                    aria-label={reveal ? t.form.hide : t.form.show}
+                    aria-pressed={reveal}
+                    aria-controls="password"
+                    className="absolute inset-y-1.5 end-1.5 flex w-11 items-center justify-center rounded-md text-ink-soft hover:bg-tile hover:text-sign"
+                  >
+                    <EyeIcon open={!reveal} />
+                  </button>
+                </div>
+                {caps && (
+                  <p id="caps" role="status" className="mt-1.5 flex items-center gap-1.5 text-sm font-bold text-amber-ink">
+                    <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m12 4 7 8h-4v6H9v-6H5z" /></svg>
+                    {t.login.capsLock}
+                  </p>
+                )}
+              </div>
+
+              {showProblem && (
+                <div
+                  role={isWarning ? "status" : "alert"}
+                  className={`rounded-md border-s-4 px-4 py-3 text-base leading-snug tabular-nums ${
+                    isWarning ? "border-lamp-warn bg-[#fbf1dc] text-amber-ink" : "border-alert bg-[#fbeceb] text-alert"
+                  }`}
                 >
-                  <EyeIcon open={!reveal} />
-                </button>
-              </div>
-            </div>
+                  {message(showProblem)}
+                </div>
+              )}
 
-            {showProblem && (
-              <div
-                role={isWarning ? "status" : "alert"}
-                className={`border-s-4 bg-white px-4 py-3 text-base leading-snug tabular-nums ${
-                  isWarning ? "border-lamp-warn text-amber-ink" : "border-alert text-alert"
-                }`}
+              <button
+                type="submit"
+                disabled={busy || locked || rebuilding}
+                className="flex h-14 items-center justify-center gap-3 rounded-lg bg-sign px-5 text-lg font-bold text-white hover:bg-sign-deep active:translate-y-px disabled:cursor-not-allowed disabled:bg-rule"
               >
-                {message(showProblem)}
-              </div>
-            )}
+                {busy && <span aria-hidden className="spin size-4 rounded-full border-2 border-white/40 border-t-white" />}
+                {busy ? t.form.submitting : rebuilding ? t.form.blockedRebuild : t.form.submit}
+              </button>
+            </form>
 
-            <button
-              type="submit"
-              disabled={busy || locked || rebuilding}
-              className="mt-1 flex h-13 items-center justify-center gap-3 rounded-md bg-sign px-5 text-lg font-bold text-white hover:bg-sign-deep disabled:cursor-not-allowed disabled:bg-rule"
-            >
-              {busy && <span aria-hidden className="spin size-4 rounded-full border-2 border-white/40 border-t-white" />}
-              {busy ? t.form.submitting : rebuilding ? t.form.blockedRebuild : t.form.submit}
-            </button>
-          </form>
+            <div className="mt-8 border-t border-line pt-5 text-sm leading-relaxed text-ink-soft">
+              <p>{t.login.forgot}</p>
+              <p className="mt-1">{t.login.session}</p>
+            </div>
+          </div>
 
           {SHOW_DEMO && (
             <DemoAccounts
@@ -225,6 +263,25 @@ export default function Login() {
         </div>
       </main>
     </div>
+  );
+}
+
+function FieldIcon({ kind }: { kind: "user" | "lock" }) {
+  return (
+    <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+      className="pointer-events-none absolute inset-y-0 left-4 my-auto text-ink-soft">
+      {kind === "user" ? (
+        <>
+          <circle cx="12" cy="8" r="4" />
+          <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
+        </>
+      ) : (
+        <>
+          <rect x="4.5" y="10.5" width="15" height="10" rx="2" />
+          <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
+        </>
+      )}
+    </svg>
   );
 }
 
