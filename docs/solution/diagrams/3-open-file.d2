@@ -1,0 +1,11 @@
+# How CHU B opens Karim's file: no trace, no key
+classes: {
+  s: {style: {fill: "#ffffff"; stroke: "#2f4a43"; font-size: 25; border-radius: 6}}
+}
+grid-columns: 4
+grid-gap: 50
+ask: "1. CHU B's doctor\nasks to read\nKarim's file,\nand says why" {class: s}
+log: "2. The request\nis written in the\nlogbook, once 2 of\n3 hospitals agree" {class: s}
+keys: "3. CHU A and\nEHS C each send\none key piece;\ntwo open the lock" {class: s}
+open: "4. The file opens.\nCHU A's privacy\nofficer can see\nwho read it" {class: s; style: {fill: "#e6efec"}}
+ask -> log -> keys -> open {style: {stroke: "#2f4a43"; stroke-width: 3}}
