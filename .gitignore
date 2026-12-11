@@ -5,3 +5,4 @@ __pycache__/
 .venv/
 config/genesis.json
 backups/
+config/members/
