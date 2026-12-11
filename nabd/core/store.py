@@ -69,10 +69,14 @@ class Missing(Exception):
 def _patient_of(resource: dict) -> str | None:
     if resource.get("resourceType") == "Patient":
         return resource.get("id")
-    for key in ("subject", "patient", "for"):
+    for key in ("subject", "patient", "for", "beneficiary"):
         ref = resource.get(key)
         if isinstance(ref, dict) and str(ref.get("reference", "")).startswith("Patient/"):
             return ref["reference"].split("/", 1)[1]
+    for part in resource.get("participant") or []:  # Appointment
+        ref = str((part.get("actor") or {}).get("reference", "")) if isinstance(part, dict) else ""
+        if ref.startswith("Patient/"):
+            return ref.split("/", 1)[1]
     return None
 
 
@@ -402,10 +406,10 @@ def _escrow_apply(store: Store, ev: dict, origin: str) -> None:
         if origin not in (u["holder"], p["owner"]):
             raise Missing(f"{origin} does not control {b['unit']} (yet)")
         u["state"], u["patient"], u["holder"] = "free", None, None; save(p)
-    elif t == "medication.dispensed":
+    elif t in ("medication.dispensed", "blood.issued"):
         p = pool(b["pool_id"])
         if p["owner"] != origin:
-            raise Rejected("only the pharmacy dispenses from its own stock")
+            raise Rejected(f"only {p['owner']} issues from its own stock")
         if int(b["quantity"]) > p["quantity"]:
             raise Rejected(f"stock too low ({p['quantity']} left)")
         p["quantity"] -= int(b["quantity"]); save(p)

@@ -18,7 +18,8 @@ ID_PREFIX = {
     "Patient": "pat", "Encounter": "enc", "Observation": "obs", "Communication": "com",
     "ServiceRequest": "sr", "Specimen": "spc", "DiagnosticReport": "dr", "MedicationRequest": "mrq",
     "MedicationDispense": "mdp", "MedicationAdministration": "mad", "Appointment": "apt", "Task": "tsk",
-    "nabd:Pool": "pool", "nabd:Grant": "grant",
+    "nabd:Pool": "pool", "nabd:Grant": "grant", "Procedure": "prc", "Consent": "cns", "Composition": "cmp",
+    "DocumentReference": "doc", "SupplyDelivery": "sup", "Coverage": "cov",
 }
 
 REQUIRED = {
@@ -34,6 +35,12 @@ REQUIRED = {
     "MedicationAdministration": ["medicationCodeableConcept", "subject"],
     "Appointment": ["participant"],
     "Task": ["for"],
+    "Procedure": ["subject"],
+    "Consent": ["patient"],
+    "Composition": ["subject"],
+    "DocumentReference": ["subject"],
+    "SupplyDelivery": ["patient"],
+    "Coverage": ["beneficiary"],
 }
 
 
@@ -72,7 +79,37 @@ def build_event(cmd: Command, user: dict, ctx) -> dict:
             base_version = str(body.pop("base_version", cur["version"]))
 
     # ---- operation-specific rules ------------------------------------------
-    if cmd.type == "patient.registered":
+    if cmd.type == "newborn.registered":
+        mother = next((e for e in res.get("extension", []) if e.get("url") == "urn:nabd:mother"), None)
+        if not mother or not str((mother.get("valueReference") or {}).get("reference", "")).startswith("Patient/"):
+            raise HTTPException(422, "a newborn needs extension urn:nabd:mother -> Patient/<mother id>")
+
+    if cmd.type in ("encounter.arrived", "transport.departed"):
+        res.setdefault("status", "in-progress")
+
+    if cmd.type == "consent.recorded" and body.get("emergency"):
+        # Law 18-11, art. 344: in an emergency the professional must give care even without consent.
+        if not str(body.get("reason", "")).strip():
+            raise HTTPException(422, "an emergency without consent needs body.reason (Law 18-11, art. 344)")
+        res["category"] = [{"text": "Emergency care without consent (Law 18-11, art. 344)"}] + list(res.get("category", []))
+        res["note"] = [{"text": str(body["reason"])}]
+    if cmd.type in ("consent.recorded", "consent.refused"):
+        res.setdefault("status", "active")
+        res["provision"] = {"type": "deny" if cmd.type == "consent.refused" else "permit"}
+
+    if cmd.type == "surgery.scheduled":
+        from nabd.core.worklist import latest_consent
+        for ref in res.get("basedOn", []):
+            r = str((ref or {}).get("reference", ""))
+            if r.startswith("ServiceRequest/") and (latest_consent(ctx.store, r) or {}).get("decision") == "deny":
+                raise HTTPException(409, "the patient refused this procedure (signed refusal on file, Law 18-11 "
+                                         "art. 344): record a new consent or an emergency decision first")
+
+    if cmd.type in ("birth.declared", "death.declared", "death.certified"):
+        res.setdefault("status", "current")
+        res.setdefault("type", {"text": cmd.type.replace(".", " ")})
+
+    if cmd.type in ("patient.registered", "newborn.registered"):
         ids = list(res.get("identifier", []))
         for ident in list(ids):
             if ident.get("system") in ("urn:dz:nin", "urn:dz:chifa") and ident.get("value"):

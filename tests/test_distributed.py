@@ -103,8 +103,14 @@ def test_shamir_threshold_and_sealing():
         assert crypto.combine_shares(shares[:1]) != key
     except OverflowError:
         pass
-    k = crypto.generate_keys()
-    assert crypto.open_sealed(k["box_priv"], crypto.seal(k["box_pub"], b"share")) == b"share"
+    k, other = crypto.generate_keys(), crypto.generate_keys()
+    sealed = crypto.seal(k["box_pub"], b"share")                             # libsodium sealed box
+    assert crypto.open_sealed(k["box_priv"], sealed) == b"share"
+    with pytest.raises(Exception):
+        crypto.open_sealed(other["box_priv"], sealed)                        # only the recipient opens it
+    bad = dict(sealed, ct=sealed["ct"][:-4] + ("AAAA" if sealed["ct"][-4:] != "AAAA" else "BBBA"))
+    with pytest.raises(Exception):
+        crypto.open_sealed(k["box_priv"], bad)                               # tampering is detected
     dk, blob = crypto.encrypt_document(b"{}", b"r1|1")
     with pytest.raises(Exception):
         crypto.decrypt_document(dk, blob, b"r2|1")                           # ciphertext bound to its record

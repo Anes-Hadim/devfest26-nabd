@@ -8,12 +8,12 @@ Interactive docs for any running node: `http://127.0.0.1:<port>/docs`.
 
 | Item | Value |
 |---|---|
-| Department nodes | CHU A `8101` admission, `8102` ward, `8103` lab, `8104` pharmacy, `8105` surgery, `8106` radiology; CHU B `8111`–`8113` (admission, ward, lab); CHU C `8121`–`8122` (admission, ward) |
+| Department nodes | CHU A `8101` admission, `8102` ward, `8103` lab, `8104` pharmacy, `8105` surgery, `8106` radiology, `8107` maternity; CHU B `8111`–`8114` (admission, ward, lab, surgery); CHU C `8121`–`8122` (admission, ward) |
 | Gateways (one per hospital) | CHU A `8201`, CHU B `8202`, CHU C `8203` |
 | Staff authentication | `POST /auth/login {"username", "password"}` on any department node (or the gateway, for the privacy officer) returns a session token; send it as `Authorization: Bearer <token>`. The token works on every node of the same hospital for 12 h, even when the LAN is cut. Demo users: user name = `user_id` from `fixtures/users.json` (e.g. `H-A-er_nurse`), password `nabd-demo`. The fixed demo tokens `tok-<hospital>-<role>` keep working until `NABD_ALLOW_DEMO_TOKENS=0` |
 | Admin actions (outage buttons, votes) | Header `X-Nabd-Admin: admin-dev` (set `NABD_ADMIN_TOKEN` in a real install) |
 | Errors | `{"detail": "<plain sentence>"}`. `401` unknown token, `403` role not allowed, `404` not found or not replicated yet, `409` refused by a rule (for example a bed outside your quota), `503` no majority of hospitals reachable |
-| Roles | `admission_officer`, `er_nurse`, `er_physician`, `ward_nurse`, `ward_physician`, `lab_technician`, `lab_biologist`, `pharmacist`, `surgeon`, `or_coordinator`, `radiographer`, `radiologist`, `privacy_officer` |
+| Roles | `admission_officer`, `er_nurse`, `er_physician`, `ward_nurse`, `ward_physician`, `lab_technician`, `lab_biologist`, `pharmacist`, `surgeon`, `or_coordinator`, `radiographer`, `radiologist`, `midwife`, `obstetrician`, `privacy_officer`, `hospital_manager`. The full list of operations per role is in [OPERATIONS.md](OPERATIONS.md) |
 | CORS | Open, so the UI can be served from anywhere during the hackathon |
 
 A role works only on its own department's node: an ER nurse sends commands to `8101`, a lab technician to `8103`. `GET /catalog` says which department each role belongs to.
@@ -25,7 +25,8 @@ A role works only on its own department's node: an ER nurse sends commands to `8
 | `POST /auth/login` | anyone | Log in: `{"token", "expires_in", "user": {user_id, name, role, hospital}}`; `401` with the reason (wrong password, locked for N s) |
 | `GET /auth/me` | logged in | Who the token belongs to (to restore a session after a page reload) |
 | `GET /worklist` `?include_done=` | staff | The department's home screen: `to_do` (orders this department must perform), `my_orders` (orders it placed, with progress), `patients_here`, `held`, `stale_departments` |
-| `GET /orders/status?patient=` | staff | Fulfilment status of every order of one patient: pharmacy, lab, imaging, surgery |
+| `GET /orders/status?patient=` | staff | Fulfilment status of every order of one patient: pharmacy, lab, imaging, surgery, blood |
+| `GET /reports/activity` `?hours=24` | `hospital_manager`, `admission_officer` | Administration dashboard: counts (admissions, births, deaths, discharges, referrals, operations…), patients in hospital, bed occupancy, stock, open orders per department, overdue declarations. Counts only, never names |
 | `GET /catalog` | anyone | Build the screens: every operation, its rule, the roles allowed, and what each role may read |
 | `POST /commands` | staff of this department | Do something: register, order, enter a result, assign a bed… One endpoint for every operation |
 | `GET /resources/{type}` `?patient=&status=` | staff whose role may read `{type}` | Lists: patients, encounters, orders, results |
@@ -68,6 +69,12 @@ Operations with extra body fields:
 | `encounter.discharged` | `pool_id` + `unit` (optional): frees the bed in the same transaction; refused as a whole if the bed is not this department's to free |
 | `specimen.sent` | `to_department` (default `lab`): a specimen taken on the ward becomes the lab's |
 | `specimen.status.updated`, `imaging.status.updated` | `resource.id` and `resource.status` required |
+| `blood.issued` | `pool_id`, `quantity` (from the lab's counted blood stock; refused beyond stock) |
+| `consent.recorded` | `resource.sourceReference` = the order (`ServiceRequest/…`). In an emergency without consent: `body.emergency: true` and `body.reason` (required; Law 18-11 art. 344) |
+| `consent.refused` | `resource.sourceReference` = the order. `surgery.scheduled` for that order then answers `409` until a new consent or an emergency decision is recorded |
+| `newborn.registered` | `resource.extension: [{"url": "urn:nabd:mother", "valueReference": {"reference": "Patient/<mother>"}}]` required |
+| `birth.declared`, `death.declared` | `resource.subject` = the newborn / the deceased; clears the item from the admissions worklist |
+| `encounter.arrived` | `resource.id`: the planned encounter created when the referral was accepted |
 | `bed.assigned` / `bed.released` | `pool_id`, `unit`, `patient_id` |
 
 A referral answers `"status": "held"`: the gateway publishes it within about 2 seconds and the Task turns `completed`, with the shared record id in `output[0].valueString`.
@@ -86,7 +93,7 @@ A referral answers `"status": "held"`: the gateway publishes it within about 2 s
  "my_orders": [], "patients_here": [], "held": [], "isolated": false, "stale_departments": []}
 ```
 
-A finished step lists what answered it, if the reader's role may read that type: `"items": [{"ref": "DiagnosticReport/…", "status": "final", "by": "lab"}]`. The steps per order type: lab (specimen, result, verified report), imaging (exam scheduled, report), surgery (room booked, readiness), prescription (dispensed, given). A step links to its order by any reference: `basedOn`, `request` or `authorizingPrescription`. **The UI must set that reference when it creates the step**, or the order never shows as done.
+A finished step lists what answered it, if the reader's role may read that type: `"items": [{"ref": "DiagnosticReport/…", "status": "final", "by": "lab"}]`. The steps per order type: lab (specimen, result, verified report), imaging (exam scheduled, report), surgery (consent, room booked, readiness), blood (cross-match, units issued), prescription (dispensed, given), newborn and death (declaration, with `due_by` and `overdue`). A birth's `due_by` follows the civil status code as amended in 2014: 5 days (20 in the southern wilayas), the day of delivery not counted, moved past weekends and holidays. A consent step carries `decision` (`permit` or `deny`) and `emergency`. A step links to its order by any reference: `basedOn`, `request` or `authorizingPrescription`. **The UI must set that reference when it creates the step**, or the order never shows as done.
 
 Show `stale_departments` on the screen: a step done in a department we have not heard from shows as not done until it reconnects.
 
@@ -265,6 +272,8 @@ Denied (still `200`, and recorded in the shared log):
 | Radiology / surgery | `GET /worklist`, `POST /commands` (`imaging.scheduled`, `imaging.status.updated`, `imaging.report.released`; `surgery.scheduled`, `surgery.readiness.recorded`, `encounter.transferred` with `handover_note`) |
 | Ward / ER doctor | `GET /worklist` (`my_orders`, `patients_here`), `GET /orders/status?patient=`, `POST /commands` (`encounter.discharged` with the bed) |
 | Doctor reading a shared file | `POST /access` (show provenance and anything withheld) |
+| Maternity | `GET /worklist`, `POST /commands` (`patient.registered`, `encounter.opened`, `bed.assigned`, `partogram.recorded`, `delivery.recorded`, `newborn.registered`, `surgery.requested` for a caesarean) |
+| Administration | `GET /worklist` on admission (declarations due), `POST /commands` (`coverage.recorded`, `birth.declared`, `death.declared`), `GET /reports/activity` |
 | Privacy officer | `GET /index/break-glass`, `POST /index/break-glass/{id}/review`, `GET /index/log` |
 | Mission control (judges press the buttons) | `GET /services` and `POST /actions` on the helper (section 4), gateway `GET /status`, `GET /index/log`, `GET /outbox`, `GET /metrics` |
 

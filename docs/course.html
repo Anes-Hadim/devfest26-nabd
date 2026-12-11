@@ -106,7 +106,7 @@ code{font-size:14px;background:var(--paper);padding:1px 5px;border-radius:4px;ov
 <section class="band lesson" id="l2"><div class="in grid">
  <div>
   <span class="num">Lesson 2</span>
-  <h2>One hospital is six small programs, not one big one</h2>
+  <h2>One hospital is one small program per department, not one big one</h2>
   <p>In most hospital software there is one central server. If it stops, every department stops.</p>
   <p>We do it differently. Each department runs <b>its own small program on its own PC</b>, with its own <b>notebook</b>: a list of everything that happened there (a patient registered, a test ordered, a bed taken). In the code we call this list the <i>event log</i>.</p>
   <p>Every second, each department asks the others "what's new since last time?" and copies the new lines. Each line has a unique ID, so copying it twice changes nothing. That's why reconnecting never creates duplicates.</p>
@@ -224,7 +224,7 @@ code{font-size:14px;background:var(--paper);padding:1px 5px;border-radius:4px;ov
    <tr><td><code>nabd/core/store.py</code>, <code>rules.py</code>, <code>app.py</code></td><td>One department: its notebook, the quota checks, copying from the other departments</td><td>2, 3</td></tr>
    <tr><td><code>nabd/gateway/state.py</code></td><td>The shared notebook's recipe: given the same lines in the same order, every hospital computes the same decisions</td><td>4, 6, 7</td></tr>
    <tr><td><code>nabd/gateway/ledger.py</code></td><td>Raft: passing lines between hospitals, 2 of 3 makes a line final</td><td>4, 7</td></tr>
-   <tr><td><code>nabd/gateway/crypto.py</code></td><td>Signatures, the locked box, the sealed key pieces, the key cut in three</td><td>4, 5</td></tr>
+   <tr><td><code>nabd/gateway/crypto.py</code></td><td>Signatures, the locked box, the sealed key pieces, the key cut in three. All from well-known libraries (PyCA cryptography, libsodium, pycryptodome): no home-made cryptography</td><td>4, 5</td></tr>
    <tr><td><code>nabd/gateway/node.py</code></td><td>The gateway: publish a file, read a file, the outbox, accepting a referral</td><td>5, 6, 7</td></tr>
    <tr><td><code>nabd/learner/client.py</code></td><td>The small program used by pharmacies, clinics and labs</td><td>8</td></tr>
    <tr><td><code>nabd/core/worklist.py</code></td><td>Each department's to-do list, and how far each order got (lab, imaging, surgery, pharmacy)</td><td>2</td></tr>
@@ -236,7 +236,7 @@ code{font-size:14px;background:var(--paper);padding:1px 5px;border-radius:4px;ov
  </table></div>
  <div class="cols" style="margin-top:24px">
   <div class="box"><h3 style="margin-top:0">Already built and tested</h3><ul>
-   <li>Six departments that work alone and catch up without duplicates</li>
+   <li>Seven departments (maternity included) that work alone and catch up without duplicates</li>
    <li>The four rules, including bed and stock quotas</li>
    <li>Three hospitals agreeing with no central server</li>
    <li>Locked files, keys cut in three, "no trace, no key"</li>
@@ -281,7 +281,7 @@ hospital:{H:360,nodes:{
  pha:{x:140,y:280,w:190,t:'Pharmacy',s:'own PC, own notebook'},sur:{x:400,y:280,w:190,t:'Surgery',s:'own PC, own notebook'},rad:{x:660,y:280,w:190,t:'Radiology',s:'own PC, own notebook'}},
  links:[['adm','ward'],['ward','lab'],['pha','sur'],['sur','rad'],['adm','pha'],['ward','sur'],['lab','rad']],
  steps:[
- {say:'Six departments, six small programs, each on its own PC. Each one keeps its own notebook of what happened.',note:{adm:'0 lines',ward:'0 lines',lab:'0 lines',pha:'0 lines',sur:'0 lines',rad:'0 lines'}},
+ {say:'Six of the departments are shown here (maternity works the same way): one small program each, on its own PC. Each one keeps its own notebook of what happened.',note:{adm:'0 lines',ward:'0 lines',lab:'0 lines',pha:'0 lines',sur:'0 lines',rad:'0 lines'}},
  {say:'A nurse registers Karim at Emergency. One line is written in Emergency\'s notebook, and only there for now.',set:{adm:'on'},note:{adm:'1 line',ward:'0 lines',lab:'0 lines',pha:'0 lines',sur:'0 lines',rad:'0 lines'}},
  {say:'Every second, each department asks the others: anything new? The new line is copied over the hospital network.',set:{adm:'on'},send:[['adm','ward','copy'],['adm','pha','copy'],['adm','lab',''],['adm','sur',''],['adm','rad','']],note:{adm:'1 line'}},
  {say:'Now every department has the same line. It has a unique ID, so if it is copied again, nothing changes.',note:{adm:'1 line',ward:'1 line',lab:'1 line',pha:'1 line',sur:'1 line',rad:'1 line'}},

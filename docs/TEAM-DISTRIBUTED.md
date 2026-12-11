@@ -8,7 +8,7 @@ This part covers the **25% criterion**: *"how independent hospitals reach consen
 |---|---|---|
 | Index state machine: records, versions, access decisions, identities, membership | `nabd/gateway/state.py` | ✅ |
 | Raft replication (PySyncObj), journal + snapshot on disk | `nabd/gateway/ledger.py` | ✅ |
-| Ed25519 signatures, sealed boxes, AES-GCM, Shamir 2-of-3 | `nabd/gateway/crypto.py` | ✅ |
+| Ed25519 signatures and AES-GCM (PyCA), sealed boxes (libsodium), Shamir 2-of-3 (pycryptodome) | `nabd/gateway/crypto.py` | ✅ |
 | Gateway logic: publish, access, share release, outbox, bridge, isolation | `nabd/gateway/node.py` | ✅ |
 | HTTP API: staff, signed peer-to-peer, enrollment, learners, admin | `nabd/gateway/app.py` | ✅ |
 | Genesis (keys + founding members) | `scripts/genesis.py` | ✅ |

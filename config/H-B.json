@@ -3,7 +3,8 @@
   "departments": {
     "admission": "http://127.0.0.1:8111",
     "ward": "http://127.0.0.1:8112",
-    "lab": "http://127.0.0.1:8113"
+    "lab": "http://127.0.0.1:8113",
+    "surgery": "http://127.0.0.1:8114"
   },
   "gateway": "http://127.0.0.1:8202",
   "hospital": "H-B",

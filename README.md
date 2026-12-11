@@ -8,8 +8,11 @@ When the network, a department or a whole hospital goes down, Algerian hospitals
 
 ## Architecture
 
-![Nabd architecture: six department programs per hospital, a gateway per hospital, three hospitals agreeing by majority, pharmacies and clinics as light clients](docs/architecture.svg)
+![Nabd architecture: seven department programs at CHU A (including maternity), a gateway per hospital, three hospitals agreeing by majority, pharmacies and clinics as light clients](docs/architecture.svg)
 
+* **How the whole system works**, feature by feature, with system-design diagrams (Mermaid): [docs/SYSTEM.md](docs/SYSTEM.md). Start here.
+* **What the hospital does, who does it, how work passes between people, and our assumptions:** [docs/OPERATIONS.md](docs/OPERATIONS.md) (49 operations across 7 departments and administration, generated from the code).
+* **Running it in a real hospital** (measured equipment needs, single points of failure, training, who decides what, limits and their owners): [docs/PILOT.md](docs/PILOT.md).
 * **Inside a hospital** ([docs/TEAM-CORE.md](docs/TEAM-CORE.md)). Every department runs the same program with its own database. Each operation has a safety class (APPEND, OWNER, ESCROW or HOLD) that decides what may happen during an outage. Beds, operating-room slots and drug stock use escrow quotas, so the same unit can never be booked twice, even offline.
 * **Between hospitals** ([docs/TEAM-DISTRIBUTED.md](docs/TEAM-DISTRIBUTED.md)). Raft replicates a signed, hash-chained index of the shared patient file. Each document is AES-encrypted and its key is split 2-of-3 across hospitals with Shamir's scheme. A hospital releases its share only after the access request has been committed to the index.
 
@@ -18,14 +21,20 @@ When the network, a department or a whole hospital goes down, Algerian hospitals
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-python scripts/nabd.py demo           # wipe data, start 3 hospitals (11 departments + 3 gateways), run the full journey
+python scripts/nabd.py demo           # wipe data, start 3 hospitals (13 departments + 3 gateways), run the full journey (15 steps)
                                       # repeatable: run it as many times as you like
-python -m pytest                      # 28 tests: escrow, ownership, idempotency, consensus state, crypto, login
+python -m pytest                      # 33 tests: escrow, ownership, idempotency, consensus state, crypto, login
 python scripts/control.py             # mission control on 127.0.0.1:8300 (lets the dashboard press the failure buttons)
 python scripts/nabd.py stop           # or: reset (wipe data, keep keys)
 ```
 
-API docs for any running node are at `http://127.0.0.1:<port>/docs`. Ports: H-A departments are 8101–8106, H-B 8111–8113, H-C 8121–8122, and gateways 8201–8203 (Raft on 9201–9203).
+API docs for any running node are at `http://127.0.0.1:<port>/docs`. Ports: H-A departments are 8101–8107 (admission, ward, lab, pharmacy, surgery, radiology, maternity), H-B 8111–8114 (admission, ward, lab, surgery), H-C 8121–8122, and gateways 8201–8203 (Raft on 9201–9203).
+
+**Configuration.** One file per hospital, `config/<hospital>.json`: its departments and their addresses, its gateway, the LAN token, the session secret, the time after which a copy is shown as stale, `civil_status_birth_days` (5, or 20 for a hospital in a southern wilaya) and `public_holidays` (the year's religious holidays, which move each year; fixed national holidays are built in). The network of hospitals is `config/genesis.json` (public keys only, see Peer enrollment). Environment variables override the secrets: `NABD_LAN_TOKEN`, `NABD_SESSION_SECRET`, `NABD_ADMIN_TOKEN`, `NABD_ALLOW_DEMO_TOKENS`, `NABD_RAFT_SECRET`.
+
+**Synthetic fixtures.** `fixtures/users.json` holds one synthetic staff account per role and hospital (36 accounts, password `nabd-demo`). The demo creates synthetic patients (Karim Benali, Samira Haddad, Meriem Bouzid and her newborn) with made-up national ID numbers. No real patient data is used anywhere.
+
+**Normal operation, outage, recovery.** Normal operation is the demo journey (steps 1–5b, 13–15). Outages: the commands in the next section, or the mission-control buttons. Recovery: reconnecting is automatic; a destroyed PC is rebuilt with `nabd.py rebuild`; lost disks are restored with `scripts/backup.py` (see Backup and restore).
 
 ## Failure controls (used by the demo and the mission-control dashboard)
 
@@ -133,6 +142,7 @@ Every endpoint the UI uses, with the role allowed and a real example response: [
 
 ## Explainers for the team and the judges
 
+* [docs/SYSTEM.md](docs/SYSTEM.md): the whole system, feature by feature, with diagrams. The reference document.
 * [docs/course.html](docs/course.html): the whole system in 9 animated lessons, following one patient.
 * [docs/hospital-core.html](docs/hospital-core.html): a deeper look inside one hospital.
 * [docs/problem-research.html](docs/problem-research.html): the problem tree, the problem statement, and existing approaches compared.
@@ -167,12 +177,29 @@ tests/                   unit tests, no network needed
 | Secondary participants (enrollment by vote, scoped access) + receiving-side referral import + recovery metrics | ✅ in the demo |
 | Offline login, worklists and order status, discharge that frees the bed, handover notes, specimen and imaging status | ✅ in the demo |
 | Mission-control helper (failure buttons for the dashboard), security audit for one hospital, scaling plan | ✅ |
+| Maternity, blood bank, transport between hospitals, consent, administration (cover, discharge letter, birth and death declarations with legal deadlines, activity report) | ✅ in the demo |
+| Operations, handoffs and assumptions ([docs/OPERATIONS.md](docs/OPERATIONS.md)); equipment, training, governance and limits ([docs/PILOT.md](docs/PILOT.md)) | ✅ |
+| Legal rules checked by the team: consent and refusal (Law 18-11 art. 343–344), birth deadline counting (Ordonnance 70-20 art. 61 as amended by Law 14-08) | ✅ enforced and tested |
+| Clean install from a fresh clone, following only this README (venv, install, demo, tests) | ✅ passed on macOS, 2026-12-11; to repeat on Linux and Windows by a teammate |
 | Staff UI (FR/AR) + mission-control dashboard | ⏳ UI phase |
 | Solution document, video | ⏳ |
 | Backup/restore with drill, troubleshooting, security audit (peer network part) | ✅ |
 | Break-glass review, per-hospital key generation, architecture diagram, frozen API for the UI | ✅ |
 | Docker Compose deployment | ⏳ optional |
 
+## Technology choices
+
+| Component | What we use | Open source? | Why |
+|---|---|---|---|
+| Language | Python 3.11+ | Yes | The whole team reads it; fast to build and explain (a Go port of the gateway is the production option, see the course page) |
+| HTTP API | FastAPI, Uvicorn, Pydantic | Yes (MIT / BSD) | Small, typed, self-documenting (`/docs` on every node) |
+| Storage | SQLite (WAL mode), one file per department | Yes (public domain) | No database server to install or administer; survives power cuts |
+| Consensus between hospitals | PySyncObj (Raft) | Yes (MIT) | A well-understood algorithm, no external service |
+| Cryptography | PyCA `cryptography` (Ed25519 signatures, AES-GCM), libsodium through PyNaCl (sealed boxes), pycryptodome (Shamir secret sharing), scrypt from the standard library | Yes (Apache / BSD) | **No hand-written cryptography**: only widely audited libraries |
+| HTTP client | httpx | Yes (BSD) | |
+| Data model | HL7 FHIR R4 resources | Open standard | What other hospital systems can read |
+| Third-party services at run time | **None**: no cloud, no external identity provider, no internet | — | Autonomy criterion |
+
 ## Credits and license
 
-Open-source dependencies: FastAPI, Uvicorn, httpx, Pydantic, cryptography, PySyncObj. MIT license (see `LICENSE`). Data model based on HL7 FHIR R4. AI assistance was used for drafting code; all design decisions are explained and owned by the team.
+Open-source dependencies: FastAPI, Uvicorn, httpx, Pydantic, cryptography, PyNaCl (libsodium), pycryptodome, PySyncObj. MIT license (see `LICENSE`). Data model based on HL7 FHIR R4. AI assistance was used for drafting code; all design decisions are explained and owned by the team.
