@@ -4,7 +4,7 @@
 
 When the network, a department or a whole hospital goes down, Algerian hospitals fall back to paper and phone calls, and records stop following the patient. Nabd keeps every department of a hospital working on its own. Hospitals share patient files as equal peers with no central server, and no one can read a shared record without first leaving an audit entry that every hospital holds.
 
-> Solution document: [PDF](docs/solution/Nabd-solution.pdf) (4 pages) · [editable Word / Google Docs version](docs/solution/Nabd-solution.docx) · [Video, 4:51](docs/video/nabd-video.mp4) ([narration](docs/video/narration.md)) · Synthetic data only, never real patients.
+> Solution document: [PDF](docs/solution/Nabd-solution.pdf) (4 pages) · [editable Word / Google Docs version](docs/solution/Nabd-solution.docx) · [Video, 4:38](docs/video/nabd-video.mp4) ([narration](docs/video/narration.md)) · Synthetic data only, never real patients.
 
 ## Architecture
 
@@ -258,7 +258,7 @@ tests/                   unit tests, no network needed
 | Clean install from a fresh clone, following only this README (venv, install, demo, tests) | ✅ passed on macOS, 2026-12-11; to repeat on Linux and Windows by a teammate |
 | Staff UI (FR/AR) + mission-control dashboard | ✅ |
 | Solution document ([PDF](docs/solution/Nabd-solution.pdf), [editable .docx](docs/solution/Nabd-solution.docx), [diagram sources](docs/solution/diagrams)) | ✅ to be read and reworded by every teammate |
-| [Video](docs/video/nabd-video.mp4) (4:51, captions on screen; [narration script](docs/video/narration.md) for an optional voice-over) | ✅ filmed on the real network, synthetic patients |
+| [Video](docs/video/nabd-video.mp4) (4:38, captions on screen; [narration script](docs/video/narration.md) for an optional voice-over) | ✅ filmed on the real network, synthetic patients |
 | Backup/restore with drill, troubleshooting, security audit (peer network part) | ✅ |
 | Break-glass review, per-hospital key generation, architecture diagram, frozen API for the UI | ✅ |
 | Docker Compose: per-hospital LANs + WAN, 16 containers, full demo passes inside it, live network monitor | ✅ tested 2026-12-11 (Docker Desktop, macOS) |
