@@ -150,3 +150,35 @@ export const IconPlay = (p: P) => (
     <path d="M8.5 6.75v4.5l3.75-2.25zM6.5 17h7" />
   </Svg>
 );
+
+/** Two lines that meet: two versions waiting for one decision. */
+export const IconMerge = (p: P) => (
+  <Svg {...p}>
+    <path d="M5 3v4.5c0 2 1.2 3 3 3.8L10 12v5M15 3v4.5c0 2-1.2 3-3 3.8" />
+    <circle cx="5" cy="3" r="0.6" />
+    <circle cx="15" cy="3" r="0.6" />
+  </Svg>
+);
+
+/** Buildings of the network: hospitals and partners. */
+export const IconBuildings = (p: P) => (
+  <Svg {...p}>
+    <path d="M2.75 17h14.5M4.5 17V6.5l5-2.5v13M9.5 8h6v9M6.75 8.5h.5M6.75 11.5h.5M12 11h1M12 14h1" />
+  </Svg>
+);
+
+/** A board of lamps: every node at once. */
+export const IconRadar = (p: P) => (
+  <Svg {...p}>
+    <rect x="2.75" y="3.25" width="14.5" height="13.5" rx="1.75" />
+    <path d="M6 7h.01M10 7h.01M14 7h.01M6 10h.01M10 10h.01M14 10h.01M6 13h.01M10 13h4" strokeWidth={2.2} />
+  </Svg>
+);
+
+/** A tablet held at the bedside. */
+export const IconTablet = (p: P) => (
+  <Svg {...p}>
+    <rect x="4.25" y="2.5" width="11.5" height="15" rx="1.75" />
+    <path d="M9 15h2" />
+  </Svg>
+);

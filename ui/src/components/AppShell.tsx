@@ -3,13 +3,16 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { shared } from "@/api/client";
+import { usePoll } from "@/api/usePoll";
 import { peerReachable, useNodeStatus } from "@/api/useNodeStatus";
 import { useAuth } from "@/auth/AuthContext";
 import ActionPanel from "@/components/ActionPanel";
 import { useAllowedSpecs, type ActInit } from "@/actions/open";
 import { DEMO } from "@/demo";
 import {
-  IconBed, IconGlobe, IconHelp, IconLog, IconLogout, IconNetwork, IconPatients, IconPlay, IconPlus, IconReport, IconShare, IconShield, IconTodo,
+  IconBed, IconBuildings, IconGlobe, IconHelp, IconLog, IconLogout, IconMerge, IconNetwork, IconPatients, IconPlay, IconPlus, IconRadar, IconReport,
+  IconSearch, IconShare, IconShield, IconTablet, IconTodo,
 } from "@/components/icons";
 import { Lamp } from "@/components/ui";
 import { fill, useI18n } from "@/i18n";
@@ -17,16 +20,52 @@ import { deptName, hospitalName } from "@/i18n/places";
 
 const CLINICAL = ["er_physician", "ward_physician", "surgeon", "obstetrician", "er_nurse", "ward_nurse", "midwife", "pharmacist"];
 const WORKERS = [...CLINICAL, "admission_officer", "lab_technician", "lab_biologist", "or_coordinator", "radiographer", "radiologist"];
-type NavKey = "worklist" | "patients" | "beds" | "shared" | "review" | "report" | "poste" | "audit" | "guide" | "demo";
-const NAV: { href: string; key: NavKey; icon: typeof IconTodo; roles?: string[]; demo?: boolean }[] = [
-  { href: "/home/", key: "worklist", icon: IconTodo, roles: WORKERS },
-  { href: "/patients/", key: "patients", icon: IconPatients, roles: WORKERS },
-  { href: "/beds/", key: "beds", icon: IconBed },
-  { href: "/shared/", key: "shared", icon: IconShare, roles: ["admission_officer", ...CLINICAL] },
-  { href: "/review/", key: "review", icon: IconShield, roles: ["privacy_officer"] },
-  { href: "/report/", key: "report", icon: IconReport, roles: ["hospital_manager", "admission_officer"] },
-  { href: "/poste/", key: "poste", icon: IconNetwork },
-  { href: "/audit/", key: "audit", icon: IconLog },
+const BEDSIDE = ["er_nurse", "ward_nurse", "midwife", "er_physician", "ward_physician", "obstetrician"];
+type NavKey = "worklist" | "patients" | "bedside" | "beds" | "shared" | "lookup" | "conflicts" | "review" | "report" | "poste" | "mission" | "members" | "audit" | "guide" | "demo";
+type GroupKey = "groupService" | "groupNetwork" | "groupManage" | "groupPc";
+interface NavItem { href: string; key: NavKey; icon: typeof IconTodo; roles?: string[]; demo?: boolean; everyoneInDemo?: boolean }
+
+/*
+ * The rail is grouped by where the work happens: in this department, with the
+ * other hospitals, at the direction, and on this PC. A group with nothing the
+ * role may open is not shown. Help and the demo controls sit by the footer.
+ */
+const GROUPS: { key: GroupKey; items: NavItem[] }[] = [
+  {
+    key: "groupService",
+    items: [
+      { href: "/home/", key: "worklist", icon: IconTodo, roles: WORKERS },
+      { href: "/patients/", key: "patients", icon: IconPatients, roles: WORKERS },
+      { href: "/bedside/", key: "bedside", icon: IconTablet, roles: BEDSIDE },
+      { href: "/beds/", key: "beds", icon: IconBed },
+    ],
+  },
+  {
+    key: "groupNetwork",
+    items: [
+      { href: "/shared/", key: "shared", icon: IconShare, roles: ["admission_officer", ...CLINICAL] },
+      { href: "/lookup/", key: "lookup", icon: IconSearch, roles: ["admission_officer", ...CLINICAL] },
+      { href: "/conflicts/", key: "conflicts", icon: IconMerge, roles: ["admission_officer", "hospital_manager", "er_physician", "ward_physician", "surgeon"] },
+      { href: "/review/", key: "review", icon: IconShield, roles: ["privacy_officer"] },
+    ],
+  },
+  {
+    key: "groupManage",
+    items: [
+      { href: "/report/", key: "report", icon: IconReport, roles: ["hospital_manager", "admission_officer"] },
+      { href: "/mission/", key: "mission", icon: IconRadar, roles: ["hospital_manager"], everyoneInDemo: true },
+      { href: "/members/", key: "members", icon: IconBuildings, roles: ["hospital_manager", "admission_officer", "privacy_officer"] },
+    ],
+  },
+  {
+    key: "groupPc",
+    items: [
+      { href: "/poste/", key: "poste", icon: IconNetwork },
+      { href: "/audit/", key: "audit", icon: IconLog },
+    ],
+  },
+];
+const EXTRA: NavItem[] = [
   { href: "/guide/", key: "guide", icon: IconHelp },
   { href: "/demo/", key: "demo", icon: IconPlay, demo: true },
 ];
@@ -45,6 +84,20 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const { status, state } = useNodeStatus(4000);
   const [acting, setActing] = useState<ActInit | null>(null);
   const allowed = useAllowedSpecs();
+  const may = (n: NavItem) => !!user && (!n.roles || n.roles.includes(user.role) || (!!n.everyoneInDemo && DEMO)) && (!n.demo || DEMO);
+  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter(may) })).filter((g) => g.items.length > 0);
+  const extra = EXTRA.filter(may);
+  const sees = (k: NavKey) => groups.some((g) => g.items.some((n) => n.key === k));
+
+  // what waits for a decision, next to the page where it is taken (gateway reads, not patient data)
+  const seesConflicts = sees("conflicts");
+  const seesReview = sees("review");
+  const disputes = usePoll(seesConflicts ? (tok) => shared.disputes(tok) : null, [seesConflicts], 20000);
+  const reviews = usePoll(seesReview ? (tok) => shared.breakGlass(tok, "pending") : null, [seesReview], 20000);
+  const counts: Partial<Record<NavKey, { n: number; tone: "warn" | "alert" }>> = {
+    conflicts: { n: disputes.data?.items.length ?? 0, tone: "warn" },
+    review: { n: reviews.data?.items.length ?? 0, tone: "alert" },
+  };
 
   // a worklist row or a patient file asks for a specific form
   useEffect(() => {
@@ -157,32 +210,51 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </div>
         )}
 
-        <nav aria-label={t.nav.main} className="overflow-x-auto px-4 py-3 lg:px-3 lg:pt-4">
-          <ul className="flex gap-1 lg:flex-col lg:gap-0.5">
-            {NAV.filter((n) => (!n.roles || n.roles.includes(user.role)) && (!n.demo || DEMO)).map((n) => {
-              const on = active(n.href);
-              const Icon = n.icon;
-              return (
-                <li key={n.key} className="shrink-0">
-                  <Link
-                    href={n.href}
-                    aria-current={on ? "page" : undefined}
-                    className={`flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors ${
-                      on ? "bg-white font-semibold text-sign shadow-panel" : "text-ink-soft hover:bg-hover hover:text-ink"
-                    }`}
-                  >
-                    <Icon size={18} className={on ? "text-sign" : "text-ink-faint"} />
-                    {t.nav[n.key]}
-                  </Link>
-                </li>
-              );
-            })}
+        <nav aria-label={t.nav.main} className="min-h-0 overflow-x-auto px-4 py-3 [scrollbar-width:thin] lg:flex-1 lg:overflow-y-auto lg:px-3 lg:pb-4 lg:pt-5">
+          {/* tablet: one scrolling row; desktop: groups with a heading each */}
+          <ul className="flex gap-1 lg:hidden">
+            {[...groups.flatMap((g) => g.items), ...extra].map((n) => (
+              <li key={n.key} className="shrink-0">
+                <NavLink n={n} on={active(n.href)} label={t.nav[n.key]} count={counts[n.key]} />
+              </li>
+            ))}
           </ul>
+          <div className="hidden space-y-5 lg:block">
+            {groups.map((g) => (
+              <div key={g.key} role="group" aria-labelledby={`nav-${g.key}`}>
+                <p id={`nav-${g.key}`} className="mb-1 px-2.5 text-xs font-medium text-ink-faint">{t.nav[g.key]}</p>
+                <ul className="space-y-0.5">
+                  {g.items.map((n) => (
+                    <li key={n.key}>
+                      <NavLink n={n} on={active(n.href)} label={t.nav[n.key]} count={counts[n.key]} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
         </nav>
 
-        <div className="hidden lg:mt-auto lg:block">
+        <div className="hidden shrink-0 border-t border-line pt-2 lg:block">
+          {extra.length > 0 && (
+            <ul className="flex gap-1 px-3 pb-1">
+              {extra.map((n) => {
+                const on = active(n.href);
+                const Icon = n.icon;
+                return (
+                  <li key={n.key} className="min-w-0 flex-1">
+                    <Link href={n.href} aria-current={on ? "page" : undefined}
+                      className={`flex h-8 items-center justify-center gap-1.5 rounded-md px-2 text-xs transition-colors ${on ? "bg-white font-semibold text-sign shadow-panel" : "text-ink-soft hover:bg-hover hover:text-ink"}`}>
+                      <Icon size={15} className={on ? "text-sign" : "text-ink-faint"} />
+                      <span className="truncate">{t.nav[n.key]}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
           {/* live link state of this PC */}
-          <Link href="/poste/" className="mx-3 mb-3 block rounded-md px-2.5 py-2.5 hover:bg-hover" aria-live="polite">
+          <Link href="/poste/" className="mx-3 mb-2 block rounded-md px-2.5 py-2 hover:bg-hover" aria-live="polite">
             <p className="flex items-center gap-2 text-sm font-medium leading-snug">
               <Lamp state={someDown ? "offline" : state} />
               <span className="min-w-0">{headline}</span>
@@ -235,5 +307,28 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
       {acting && allowed.length > 0 && <ActionPanel key={JSON.stringify(acting)} init={acting} onClose={() => setActing(null)} />}
     </div>
+  );
+}
+
+/** One rail entry. The current page is a raised tile with the brand edge; a count says something waits there. */
+function NavLink({ n, on, label, count }: { n: NavItem; on: boolean; label: string; count?: { n: number; tone: "warn" | "alert" } }) {
+  const Icon = n.icon;
+  return (
+    <Link
+      href={n.href}
+      aria-current={on ? "page" : undefined}
+      className={`relative flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors ${
+        on ? "bg-white font-semibold text-sign shadow-panel" : "text-ink-soft hover:bg-hover hover:text-ink"
+      }`}
+    >
+      {on && <span aria-hidden className="absolute inset-y-2 start-0 hidden w-[3px] rounded-e bg-sign lg:block" />}
+      <Icon size={18} className={on ? "text-sign" : "text-ink-faint"} />
+      <span className="min-w-0 flex-1 truncate whitespace-nowrap">{label}</span>
+      {count && count.n > 0 && (
+        <span className={`num inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold ${count.tone === "alert" ? "bg-alert text-white" : "bg-amber-tint text-amber-ink"}`}>
+          {count.n}
+        </span>
+      )}
+    </Link>
   );
 }

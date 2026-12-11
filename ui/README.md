@@ -92,6 +92,11 @@ Synthetic accounts from `fixtures/users.json`. User name = `user_id`, password `
 | `/beds/` | Bed and operating-room boards, counted stock, quotas lent to other departments | `GET /escrow` |
 | `/poste/` | This PC: connected / offline / rebuilding, event count, data fingerprint, each department and when it was last heard from | `GET /status` (every 2 s), `GET /parked` |
 | `/audit/` | The department's chained audit log with its tamper check, filters | `GET /audit` |
+| `/bedside/` | Tablet at the bedside: pick or scan a patient, enter vitals, mark a prescribed medicine given, write a care note. Entries are kept on the tablet (`localStorage`) and sent in order; each carries a `command_id`, so a resend after a Wi-Fi cut is applied once. A refusal stays visible with its reason | `GET /worklist`, `GET /resources/Patient`, `GET /escrow`, `GET /orders/status`, `POST /commands` |
+| `/conflicts/` | Decisions the network will not take alone: the same person registered at two hospitals during a partition (merge, admission officers only), and a record with two versions (the owner picks one) | gateway `GET /index/disputes`, `GET /index/patients/{gpid}`, `POST /identity/merge`, `POST /records/{id}/resolve` |
+| `/lookup/?gpid=…` | Every record of one network patient, by hospital; open one with a purpose, as on `/shared/` | gateway `GET /index/patients/{gpid}`, `GET /index/inbox`, `POST /access` |
+| `/mission/` | Mission control: every department node and gateway of the three hospitals, read every 2 s, with activity bars, Raft leader and quorum, and the shared log as it grows | each node's `GET /status`, each gateway's `GET /status`, gateway `GET /index/log` |
+| `/members/` | Hospitals (voting) and partners (non-voting, with what they may publish); propose a partner from its public keys and approve pending ones with the hospital's admin key | gateway `GET /index/members`, `POST /members/propose`, `POST /members/approve` |
 
 The patient file uses a query string (`/patient/?id=`) because a static export has no server to render `/patients/<id>`.
 
