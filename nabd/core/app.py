@@ -19,10 +19,13 @@ from dataclasses import dataclass, field
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
 
+from nabd.core import worklist
 from nabd.core.rules import build_event
 from nabd.core.store import Rejected, Store
+from nabd.shared.auth import Auth, LoginFailed, public, session_secret
 from nabd.shared.catalog import CATALOG, DEPARTMENTS, READ_SCOPES, can_read
 from nabd.shared.events import Command
 from nabd.shared.hlc import HLC
@@ -53,6 +56,7 @@ class Ctx:
     started_at: float = field(default_factory=time.time)
     recovered_in_s: float | None = None
     stop: threading.Event = field(default_factory=threading.Event)
+    auth: Auth | None = None  # offline login (signed sessions); None in unit tests
 
 
 def load_ctx() -> Ctx:
@@ -68,13 +72,19 @@ def load_ctx() -> Ctx:
     peers = {d: u for d, u in topo["departments"].items() if d != dept}
     store.set_peers(peers)
     users_path = os.environ.get("NABD_USERS", os.path.join(ROOT, "fixtures", "users.json"))
-    users = {u["token"]: u for u in json.load(open(users_path)) if u["hospital"] == hospital}
+    auth = Auth(hospital, json.load(open(users_path)), session_secret(hospital, topo))
+    users = auth.by_token  # demo tokens, empty when NABD_ALLOW_DEMO_TOKENS=0
     return Ctx(hospital=hospital, department=dept, store=store, hlc=HLC(f"{hospital}/{dept}", store.last_hlc()),
                users=users, peers=peers, lan_token=os.environ.get("NABD_LAN_TOKEN", topo.get("lan_token", "lan-dev")),
                admin_token=os.environ.get("NABD_ADMIN_TOKEN", "admin-dev"),
                match_secret=os.environ.get("NABD_MATCH_SECRET", topo.get("match_secret", "match-dev")),
                stale_after=float(topo.get("stale_after_seconds", 20)),
-               recovering=store.is_empty() and bool(peers))
+               recovering=store.is_empty() and bool(peers), auth=auth)
+
+
+class Login(BaseModel):
+    username: str
+    password: str
 
 
 PULL_LIMIT = 500
@@ -130,7 +140,7 @@ def create_app(ctx: Ctx | None = None, replicate: bool = True) -> FastAPI:
     # ---------------------------------------------------------------- auth
     def current_user(authorization: str = Header(default="")) -> dict:
         token = authorization.removeprefix("Bearer ").strip()
-        user = ctx.users.get(token)
+        user = ctx.users.get(token) or (ctx.auth.resolve(token) if ctx.auth else None)
         if not user:
             raise HTTPException(401, "unknown or missing token")
         return user
@@ -152,6 +162,22 @@ def create_app(ctx: Ctx | None = None, replicate: bool = True) -> FastAPI:
 
     def view(row: dict) -> dict:
         return {"resource": json.loads(row["data"]), "version": row["version"], "freshness": freshness(row)}
+
+    @app.post("/auth/login")
+    def login(body: Login):
+        if not ctx.auth:
+            raise HTTPException(501, "login not configured on this node")
+        try:
+            out = ctx.auth.login(body.username, body.password)
+        except LoginFailed as e:
+            ctx.store.audit({"user_id": body.username, "role": "?"}, "login", ctx.department, "denied")
+            raise HTTPException(401, str(e))
+        ctx.store.audit(out["user"], "login", ctx.department, "ok")
+        return out
+
+    @app.get("/auth/me")
+    def me(user: dict = Depends(current_user)):
+        return public(user)
 
     # ------------------------------------------------------------ commands
     @app.post("/commands")
@@ -221,6 +247,25 @@ def create_app(ctx: Ctx | None = None, replicate: bool = True) -> FastAPI:
                 groups.setdefault(k, []).append(p["id"])
         dups = [{"key": k[:16], "patients": sorted(set(v))} for k, v in groups.items() if len(set(v)) > 1]
         return {"candidates": dups}
+
+    @app.get("/worklist")
+    def get_worklist(include_done: bool = False, user: dict = Depends(current_user)):
+        """What waits for this department, how far its own orders got, its patients, its held items."""
+        out = worklist.worklist(ctx.store, ctx.department, user["role"], include_done)
+        ctx.store.audit(user, "worklist", ctx.department, f"ok:{len(out['to_do'])}+{len(out['my_orders'])}")
+        return out | {"isolated": ctx.isolated, "stale_departments": stale_departments()}
+
+    @app.get("/orders/status")
+    def order_status(patient: str, user: dict = Depends(current_user)):
+        """Fulfilment status of every order for one patient (pharmacy, lab, imaging, surgery)."""
+        items = worklist.orders(ctx.store, user["role"], patient)
+        ctx.store.audit(user, "orders", f"Patient/{patient}", f"ok:{len(items)}")
+        return {"patient": patient, "items": items, "stale_departments": stale_departments()}
+
+    def stale_departments() -> list[str]:
+        now = time.time()
+        return sorted(p["dept"] for p in ctx.store.peers()
+                      if not p["last_ok"] or now - p["last_ok"] > ctx.stale_after)
 
     @app.get("/escrow")
     def escrow(user: dict = Depends(current_user)):

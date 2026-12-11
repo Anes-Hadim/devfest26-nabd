@@ -19,6 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from nabd.gateway.ledger import NoQuorum
 from nabd.gateway.node import Gateway
+from nabd.shared.auth import Auth, LoginFailed, public, session_secret
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -30,9 +31,11 @@ def load_gateway() -> Gateway:
     topo_path = os.environ.get("NABD_TOPOLOGY", os.path.join(ROOT, "config", f"{org}.json"))
     topology = json.load(open(topo_path)) if os.path.exists(topo_path) else None
     users_path = os.environ.get("NABD_USERS", os.path.join(ROOT, "fixtures", "users.json"))
-    users = {u["token"]: u for u in json.load(open(users_path)) if u["hospital"] == org}
+    auth = Auth(org, json.load(open(users_path)), session_secret(org, topology))
     data_dir = os.environ.get("NABD_DATA_DIR", os.path.join(ROOT, "data", org, "gateway"))
-    return Gateway(org, genesis, keys, data_dir, topology, users)
+    gw = Gateway(org, genesis, keys, data_dir, topology, auth.by_token)
+    gw.auth = auth
+    return gw
 
 
 def create_app(gw: Gateway | None = None) -> FastAPI:
@@ -50,7 +53,8 @@ def create_app(gw: Gateway | None = None) -> FastAPI:
     app.state.gw = gw
 
     def user(authorization: str = Header(default="")) -> dict:
-        u = gw.users.get(authorization.removeprefix("Bearer ").strip())
+        tok = authorization.removeprefix("Bearer ").strip()
+        u = gw.users.get(tok) or (gw.auth.resolve(tok) if gw.auth else None)
         if not u:
             raise HTTPException(401, "unknown token")
         return u
@@ -172,6 +176,20 @@ def create_app(gw: Gateway | None = None) -> FastAPI:
     def members():
         return {o: {k: m.get(k) for k in ("name", "voting", "status", "http", "scope")}
                 for o, m in gw.state.members.items()}
+
+    @app.post("/auth/login")
+    def login(body: dict):
+        """Staff who work on no department node (privacy officer) log in here."""
+        if not gw.auth:
+            raise HTTPException(501, "login not configured on this gateway")
+        try:
+            return gw.auth.login(str(body.get("username", "")), str(body.get("password", "")))
+        except LoginFailed as e:
+            raise HTTPException(401, str(e))
+
+    @app.get("/auth/me")
+    def me(u: dict = Depends(user)):
+        return public(u)
 
     @app.get("/status")
     def status():
