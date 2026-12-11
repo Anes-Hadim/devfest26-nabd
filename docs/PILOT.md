@@ -28,7 +28,7 @@ The brief asks for the minimum power, equipment and connectivity; for every shar
 | Local network | The existing hospital LAN, or one switch per building; no internet | Departments copy each other over the LAN |
 | Link to other hospitals | Any IP link: fibre, ADSL, or a 4G router; it may be slow and drop often | Only short index lines and occasional locked files cross it; everything queues while it is down |
 | Power | A UPS on every department PC and on the switch, sized for at least the time the hospital's generator needs to start | A cut never loses committed data (SQLite transactions), but staff need the PC on to work |
-| Software | Python and 7 open-source packages (`requirements.txt`); no cloud service, no licence fee | Autonomy criterion |
+| Software | Python and 8 open-source packages (`requirements.txt`); no cloud service, no licence fee | Autonomy criterion |
 
 Not tested yet: a Raspberry Pi per department (expected to work given the memory figures), and installation without internet from a USB stick of pre-downloaded packages (`pip download -r requirements.txt` on a connected machine, `pip install --no-index` at the hospital).
 

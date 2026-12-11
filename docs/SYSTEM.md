@@ -280,8 +280,8 @@ sequenceDiagram
     participant GC as Gateway C
     D->>GA: held referral (patient, task, result, encounter)
     GA->>GA: encrypt the bundle with a new key (AES-GCM)
-    GA->>GA: cut the key in 3 pieces, any 2 open it (Shamir)
-    GA->>GA: seal each piece for one hospital (X25519)
+    GA->>GA: cut the key in 3 pieces, any 2 open it (Shamir, pycryptodome)
+    GA->>GA: seal each piece for one hospital (libsodium sealed box)
     GA->>GB: locked file + B's sealed piece
     GA->>GC: locked file + C's sealed piece
     GA->>GB: propose record.put (who may read, why, content hash)
@@ -398,7 +398,7 @@ The full audit, with the six columns the brief asks for, is in [SECURITY-AUDIT.m
 | `nabd/core/worklist.py` | Worklists, order tracking, legal deadlines, activity report |
 | `nabd/gateway/state.py` | The shared log's rules: identical on every hospital |
 | `nabd/gateway/ledger.py` | Raft replication |
-| `nabd/gateway/crypto.py` | Signatures, encryption, key splitting, sealing |
+| `nabd/gateway/crypto.py` | Signatures and encryption (PyCA), sealing (libsodium), key splitting (pycryptodome). No hand-written cryptography |
 | `nabd/gateway/node.py` | Publish, read, outbox, accepting referrals, the bridge to the departments |
 | `nabd/learner/client.py` | The light client for pharmacies, clinics and labs |
 | `scripts/` | Start and break the network (`nabd.py`), mission control (`control.py`), keys (`genesis.py`), enrollment, accounts, backup, the demo |
