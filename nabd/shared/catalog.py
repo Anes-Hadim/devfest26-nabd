@@ -35,6 +35,7 @@ DEPARTMENTS: dict[str, str] = {
     "pharmacy": "Pharmacy",
     "surgery": "Operating theatre",
     "radiology": "Radiology",
+    "maternity": "Maternity & obstetric emergencies",
 }
 
 # role -> department the role works in
@@ -52,11 +53,14 @@ ROLES: dict[str, str] = {
     "radiographer": "radiology",
     "radiologist": "radiology",
     "gateway": "*",  # the hospital's peer gateway (a service account)
+    "midwife": "maternity",
+    "obstetrician": "maternity",
     "privacy_officer": "governance",  # reviews emergency access; works on no department node
+    "hospital_manager": "governance",  # activity report only (counts, never names)
 }
 
-PHYSICIANS = {"er_physician", "ward_physician", "surgeon"}
-CLINICAL = PHYSICIANS | {"er_nurse", "ward_nurse"}
+PHYSICIANS = {"er_physician", "ward_physician", "surgeon", "obstetrician"}
+CLINICAL = PHYSICIANS | {"er_nurse", "ward_nurse", "midwife"}
 
 
 @dataclass(frozen=True)
@@ -76,18 +80,35 @@ def _spec(type_, resource, op, safety, roles, description, transfers=False):
 
 CATALOG: dict[str, EventSpec] = {s.type: s for s in [
     # ---- Admission / emergency intake ---------------------------------
-    _spec("patient.registered", "Patient", "create", OWNER, {"admission_officer", "er_nurse"},
+    _spec("patient.registered", "Patient", "create", OWNER, {"admission_officer", "er_nurse", "midwife"},
           "Identify or register a patient (provisional id if offline)."),
     _spec("patient.updated", "Patient", "update", OWNER, {"admission_officer"},
           "Correct demographics; also used to confirm an identity merge (Patient.link)."),
-    _spec("encounter.opened", "Encounter", "create", OWNER, {"admission_officer", "er_nurse", "er_physician"},
-          "Record the admission / emergency visit."),
+    _spec("encounter.opened", "Encounter", "create", OWNER,
+          {"admission_officer", "er_nurse", "er_physician", "midwife", "obstetrician"},
+          "Record the admission / emergency visit (women in labour are admitted directly in maternity)."),
+    _spec("encounter.arrived", "Encounter", "update", OWNER, {"admission_officer", "er_nurse"},
+          "The patient of a planned admission (e.g. an accepted referral) has physically arrived."),
+    _spec("transport.departed", "Task", "create", OWNER,
+          {"er_nurse", "er_physician", "admission_officer", "midwife", "ward_nurse"},
+          "The patient leaves by ambulance for another hospital: vehicle, escort, time."),
+    _spec("coverage.recorded", "Coverage", "create", OWNER, {"admission_officer"},
+          "Administrative admission: social security cover (CNAS, CASNOS, other, none) and Chifa card."),
     _spec("encounter.transferred", "Encounter", "update", OWNER,
-          {"admission_officer", "er_physician", "ward_physician", "ward_nurse", "surgeon"},
+          {"admission_officer", "er_physician", "ward_physician", "ward_nurse", "surgeon", "midwife", "obstetrician"},
           "Hand the encounter over to the team responsible for care (ownership moves). "
           "body.handover_note adds a handover note, e.g. surgery -> ward post-operative care.", transfers=True),
-    _spec("encounter.discharged", "Encounter", "update", OWNER, {"ward_physician", "er_physician"},
+    _spec("encounter.discharged", "Encounter", "update", OWNER, {"ward_physician", "er_physician", "obstetrician"},
           "Discharge the patient. body.pool_id + body.unit also free the bed, in the same transaction."),
+    _spec("discharge.summary.issued", "Composition", "create", OWNER, PHYSICIANS,
+          "Discharge letter for the patient and their doctor: diagnosis, treatment, follow-up."),
+    _spec("death.certified", "DocumentReference", "create", OWNER, PHYSICIANS,
+          "A physician certifies a death (the cause goes in a clinical note, not in this document)."),
+    _spec("death.declared", "DocumentReference", "create", OWNER, {"admission_officer"},
+          "Death declared to the commune's civil registrar within 24 h (Ordonnance 70-20, art. 79)."),
+    _spec("birth.declared", "DocumentReference", "create", OWNER, {"admission_officer", "midwife"},
+          "Birth declared to the commune's civil registrar within 5 days, 20 in the southern wilayas; delivery day "
+          "not counted, a weekend or holiday moves the deadline (Ordonnance 70-20, art. 61-62, Law 14-08)."),
     _spec("appointment.scheduled", "Appointment", "create", OWNER, {"admission_officer"},
           "Schedule a visit or procedure."),
     _spec("triage.recorded", "Observation", "create", APPEND, {"er_nurse", "er_physician"},
@@ -97,16 +118,18 @@ CATALOG: dict[str, EventSpec] = {s.type: s for s in [
     _spec("note.added", "Communication", "create", APPEND, CLINICAL | {"lab_biologist", "radiologist"},
           "Clinical note / care event."),
     # ---- Beds, stock, OR slots: escrow --------------------------------
-    _spec("pool.defined", "nabd:Pool", "create", OWNER, {"ward_nurse", "pharmacist", "or_coordinator"},
+    _spec("pool.defined", "nabd:Pool", "create", OWNER, {"ward_nurse", "pharmacist", "or_coordinator", "midwife",
+                                                        "lab_biologist"},
           "Define a pool of scarce units (beds, OR slots) or a counted stock item."),
-    _spec("stock.received", "nabd:Pool", "update", ESCROW, {"pharmacist"}, "Add stock to a counted pool."),
-    _spec("escrow.granted", "nabd:Grant", "create", ESCROW, {"ward_nurse", "pharmacist", "or_coordinator"},
+    _spec("stock.received", "nabd:Pool", "update", ESCROW, {"pharmacist", "lab_biologist"},
+          "Add stock to a counted pool (drugs; blood units from the transfusion centre)."),
+    _spec("escrow.granted", "nabd:Grant", "create", ESCROW, {"ward_nurse", "pharmacist", "or_coordinator", "midwife"},
           "Pool owner reserves units/quantity for another department to use offline."),
     _spec("escrow.returned", "nabd:Grant", "update", ESCROW, CLINICAL | {"admission_officer"},
           "Holder gives unused reserved units back."),
-    _spec("bed.assigned", "nabd:Pool", "update", ESCROW, {"ward_nurse", "admission_officer", "er_nurse"},
+    _spec("bed.assigned", "nabd:Pool", "update", ESCROW, {"ward_nurse", "admission_officer", "er_nurse", "midwife"},
           "Put a patient in a bed (own free bed or one reserved for you)."),
-    _spec("bed.released", "nabd:Pool", "update", ESCROW, {"ward_nurse", "admission_officer", "er_nurse"},
+    _spec("bed.released", "nabd:Pool", "update", ESCROW, {"ward_nurse", "admission_officer", "er_nurse", "midwife"},
           "Free a bed."),
     # ---- Laboratory ----------------------------------------------------
     _spec("lab.ordered", "ServiceRequest", "create", OWNER, PHYSICIANS, "Order a lab test."),
@@ -120,6 +143,13 @@ CATALOG: dict[str, EventSpec] = {s.type: s for s in [
           "Preliminary result entered by a technician."),
     _spec("lab.result.verified", "DiagnosticReport", "create", OWNER, {"lab_biologist"},
           "Biologist verifies and releases the result to the requesting team (4-eyes rule)."),
+    # ---- Blood bank (in the lab) ---------------------------------------
+    _spec("blood.requested", "ServiceRequest", "create", OWNER, PHYSICIANS,
+          "Request blood products (group, product, units), e.g. before surgery or for a haemorrhage."),
+    _spec("blood.crossmatched", "Observation", "create", OWNER, {"lab_technician", "lab_biologist"},
+          "Group and cross-match result for a blood request."),
+    _spec("blood.issued", "SupplyDelivery", "create", ESCROW, {"lab_biologist"},
+          "Issue blood units from the hospital's stock (escrow: never more than the stock)."),
     # ---- Pharmacy ------------------------------------------------------
     _spec("medication.requested", "MedicationRequest", "create", OWNER, PHYSICIANS, "Prescription."),
     _spec("medication.dispensed", "MedicationDispense", "create", ESCROW, {"pharmacist"},
@@ -132,6 +162,19 @@ CATALOG: dict[str, EventSpec] = {s.type: s for s in [
           "Book an operating-room slot (escrow unit)."),
     _spec("surgery.readiness.recorded", "Task", "create", OWNER, {"or_coordinator", "surgeon"},
           "Pre-op checklist / room readiness."),
+    _spec("consent.recorded", "Consent", "create", OWNER, PHYSICIANS,
+          "The patient's free and informed consent (Law 18-11, art. 343), with the signed form's reference. "
+          "body.emergency + body.reason: care given without consent in an emergency (art. 344)."),
+    _spec("consent.refused", "Consent", "create", OWNER, PHYSICIANS,
+          "The patient or their legal representative refuses; reference of the written declaration (art. 344). "
+          "Blocks booking the operating room for that procedure."),
+    # ---- Maternity -----------------------------------------------------
+    _spec("partogram.recorded", "Observation", "create", APPEND, {"midwife", "obstetrician"},
+          "Labour monitoring: dilatation, contractions, fetal heart rate."),
+    _spec("delivery.recorded", "Procedure", "create", OWNER, {"midwife", "obstetrician"},
+          "The delivery: date and time, mode (spontaneous, assisted, caesarean), outcome for mother and child."),
+    _spec("newborn.registered", "Patient", "create", OWNER, {"midwife"},
+          "Register the newborn, linked to the mother (no national ID number yet)."),
     # ---- Radiology -----------------------------------------------------
     _spec("imaging.requested", "ServiceRequest", "create", OWNER, PHYSICIANS, "Request an imaging exam."),
     _spec("imaging.scheduled", "Appointment", "create", OWNER, {"radiographer"}, "Schedule the exam."),
@@ -151,19 +194,26 @@ CATALOG: dict[str, EventSpec] = {s.type: s for s in [
 # Minimum-necessary read access: role -> resource types it may read.
 _CLIN_READ = {"Patient", "Encounter", "Observation", "Communication", "ServiceRequest", "Specimen",
               "DiagnosticReport", "MedicationRequest", "MedicationDispense", "MedicationAdministration",
-              "Appointment", "Task", "nabd:Pool", "nabd:Grant"}
+              "Appointment", "Task", "nabd:Pool", "nabd:Grant", "Consent", "Composition", "Procedure",
+              "SupplyDelivery", "DocumentReference"}
 READ_SCOPES: dict[str, set[str]] = {
-    "admission_officer": {"Patient", "Encounter", "Appointment", "Task", "nabd:Pool", "nabd:Grant"},
+    # administration: identity, stays, beds, cover and civil-status documents; no clinical content
+    "admission_officer": {"Patient", "Encounter", "Appointment", "Task", "nabd:Pool", "nabd:Grant", "Coverage",
+                          "DocumentReference"},
     "er_nurse": _CLIN_READ, "er_physician": _CLIN_READ, "ward_nurse": _CLIN_READ,
-    "ward_physician": _CLIN_READ, "surgeon": _CLIN_READ,
-    "lab_technician": {"Patient", "ServiceRequest", "Specimen", "Observation", "DiagnosticReport"},
-    "lab_biologist": {"Patient", "ServiceRequest", "Specimen", "Observation", "DiagnosticReport", "Communication"},
+    "ward_physician": _CLIN_READ, "surgeon": _CLIN_READ, "midwife": _CLIN_READ, "obstetrician": _CLIN_READ,
+    "lab_technician": {"Patient", "ServiceRequest", "Specimen", "Observation", "DiagnosticReport", "SupplyDelivery",
+                       "nabd:Pool"},
+    "lab_biologist": {"Patient", "ServiceRequest", "Specimen", "Observation", "DiagnosticReport", "Communication",
+                      "SupplyDelivery", "nabd:Pool", "nabd:Grant"},
     "pharmacist": {"Patient", "Encounter", "MedicationRequest", "MedicationDispense",
                    "MedicationAdministration", "nabd:Pool", "nabd:Grant"},
-    "or_coordinator": {"Patient", "Encounter", "ServiceRequest", "Appointment", "Task", "nabd:Pool", "nabd:Grant"},
+    "or_coordinator": {"Patient", "Encounter", "ServiceRequest", "Appointment", "Task", "nabd:Pool", "nabd:Grant",
+                       "Consent"},
     "radiographer": {"Patient", "ServiceRequest", "Appointment", "DiagnosticReport"},
     "radiologist": {"Patient", "ServiceRequest", "Appointment", "DiagnosticReport", "Observation", "Communication"},
     "gateway": _CLIN_READ,
+    "hospital_manager": set(),  # reads no record: only the aggregated activity report
 }
 
 

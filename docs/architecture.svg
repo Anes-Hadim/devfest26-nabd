@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 730" role="img" aria-label="Nabd architecture: inside each hospital six department programs copy each other's notebooks over the LAN and a gateway talks to the other hospitals; three hospital gateways keep the shared log by Raft and exchange locked files and sealed key pieces; pharmacies, clinics and labs connect through any hospital with a light client" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 730" role="img" aria-label="Nabd architecture: inside each hospital one program per department (seven at CHU A, including maternity) copy each other's notebooks over the LAN and a gateway talks to the other hospitals; three hospital gateways keep the shared log by Raft and exchange locked files and sealed key pieces; pharmacies, clinics and labs connect through any hospital with a light client" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif">
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#141214"/></marker>
     <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#cc1f36"/></marker>
@@ -32,6 +32,7 @@
     <line x1="552" y1="232" x2="552" y2="356" marker-end="url(#a)"/>
   </g>
   <text x="545" y="342" font-size="12.5" fill="#625b5e" text-anchor="end">picks up referrals</text>
+  <text x="45" y="342" font-size="12.5" fill="#625b5e">+ Maternity: same program, its own PC</text>
 
   <rect x="45" y="360" width="520" height="132" rx="8" fill="#ffffff" stroke="#141214" stroke-width="2.4"/>
   <text x="65" y="388" font-size="16" font-weight="700" fill="#141214">Gateway: the only part that talks to other hospitals</text>

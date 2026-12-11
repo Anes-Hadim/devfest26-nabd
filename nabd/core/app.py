@@ -74,6 +74,8 @@ def load_ctx() -> Ctx:
     users_path = os.environ.get("NABD_USERS", os.path.join(ROOT, "fixtures", "users.json"))
     auth = Auth(hospital, json.load(open(users_path)), session_secret(hospital, topo))
     users = auth.by_token  # demo tokens, empty when NABD_ALLOW_DEMO_TOKENS=0
+    worklist.CIVIL.update(birth_days=int(topo.get("civil_status_birth_days", 5)),  # 20 in the southern wilayas
+                          holidays=list(topo.get("public_holidays", [])))  # religious holidays, set each year
     return Ctx(hospital=hospital, department=dept, store=store, hlc=HLC(f"{hospital}/{dept}", store.last_hlc()),
                users=users, peers=peers, lan_token=os.environ.get("NABD_LAN_TOKEN", topo.get("lan_token", "lan-dev")),
                admin_token=os.environ.get("NABD_ADMIN_TOKEN", "admin-dev"),
@@ -261,6 +263,18 @@ def create_app(ctx: Ctx | None = None, replicate: bool = True) -> FastAPI:
         items = worklist.orders(ctx.store, user["role"], patient)
         ctx.store.audit(user, "orders", f"Patient/{patient}", f"ok:{len(items)}")
         return {"patient": patient, "items": items, "stale_departments": stale_departments()}
+
+    @app.get("/reports/activity")
+    def report(hours: float = 24, user: dict = Depends(current_user)):
+        """Administration: activity counts, bed occupancy, stock, open orders, overdue declarations.
+        Aggregates only: no names or record ids leave this endpoint."""
+        if user["role"] not in ("hospital_manager", "admission_officer"):
+            ctx.store.audit(user, "report", "activity", "denied")
+            raise HTTPException(403, f"role {user['role']} may not read the activity report")
+        now = time.time()
+        out = worklist.activity(ctx.store, now - hours * 3600, now)
+        ctx.store.audit(user, "report", "activity", "ok")
+        return out | {"department_copy": ctx.department, "stale_departments": stale_departments()}
 
     def stale_departments() -> list[str]:
         now = time.time()

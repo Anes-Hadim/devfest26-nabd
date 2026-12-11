@@ -6,7 +6,8 @@
     "lab": "http://127.0.0.1:8103",
     "pharmacy": "http://127.0.0.1:8104",
     "surgery": "http://127.0.0.1:8105",
-    "radiology": "http://127.0.0.1:8106"
+    "radiology": "http://127.0.0.1:8106",
+    "maternity": "http://127.0.0.1:8107"
   },
   "gateway": "http://127.0.0.1:8201",
   "hospital": "H-A",
