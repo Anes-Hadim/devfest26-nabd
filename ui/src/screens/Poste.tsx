@@ -1,5 +1,7 @@
 "use client";
 
+import { gatewayFor } from "@/api/nodes";
+
 import { useEffect, useState } from "react";
 import { api, gateway, type GatewayStatus, type Member, type Metric } from "@/api/client";
 import { opLabel } from "@/i18n/operations";
@@ -84,7 +86,7 @@ function useHospitals() {
       setOwn(mine);
       if (m) setMembers(m);
       const voting = Object.entries(m ?? {}).filter(([, v]) => v.voting && v.http);
-      const res = await Promise.all(voting.map(([id, v]) => gateway.status(v.http!).then((x) => [id, x] as const).catch(() => [id, null] as const)));
+      const res = await Promise.all(voting.map(([id, v]) => gateway.status(gatewayFor(id, v.http)).then((x) => [id, x] as const).catch(() => [id, null] as const)));
       if (alive) setStates(Object.fromEntries(res));
       if (!metrics.length) gateway.metrics().then((r) => alive && setMetrics(r.items)).catch(() => undefined);
     };

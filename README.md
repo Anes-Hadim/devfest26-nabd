@@ -4,7 +4,7 @@
 
 When the network, a department or a whole hospital goes down, Algerian hospitals fall back to paper and phone calls, and records stop following the patient. Nabd keeps every department of a hospital working on its own. Hospitals share patient files as equal peers with no central server, and no one can read a shared record without first leaving an audit entry that every hospital holds.
 
-> Solution document: _link_ · Video: _link_ · Synthetic data only, never real patients.
+> Solution document: [docs/solution/Nabd-solution.pdf](docs/solution/Nabd-solution.pdf) (3 pages) · Video: _link_ · Synthetic data only, never real patients.
 
 ## Architecture
 
@@ -39,6 +39,18 @@ python scripts/nabd.py demo                      # each department PC now serves
 For UI development, `cd ui && npm run dev` serves it on http://localhost:3000 with a PC switcher on the login page.
 
 API docs for any running node are at `http://127.0.0.1:<port>/docs`. Ports: H-A departments are 8101–8107 (admission, ward, lab, pharmacy, surgery, radiology, maternity), H-B 8111–8114 (admission, ward, lab, surgery), H-C 8121–8122, and gateways 8201–8203 (Raft on 9201–9203).
+
+### Or with Docker: the whole network, one machine per department
+
+```bash
+docker compose up -d --build          # 13 department PCs + 3 gateways + mission control (16 containers)
+open http://127.0.0.1:8101            # CHU A admission; every department container serves the staff interface
+open http://127.0.0.1:8101/demo/      # live network monitor + failure buttons (admin key: admin-dev)
+docker compose run --rm demo          # the same 15-step journey, outages included, inside the network
+docker compose down -v                # stop and wipe everything (keys included)
+```
+
+Each hospital has its own network (`nabd-lan-h-a`, `-h-b`, `-h-c`) with its departments and its gateway; only the three gateways share `nabd-wan`. A department of CHU A cannot even resolve a CHU B machine: everything between hospitals goes through the gateways, as on real sites. Each hospital's data and private keys live on its own volume. Under Docker the failure buttons act on containers (`kill`, `pause`, `stop`/`start`; isolation is the node's own network switch). The backup drill runs only without Docker. Same ports as above, published on 127.0.0.1 only.
 
 **Configuration.** One file per hospital, `config/<hospital>.json`: its departments and their addresses, its gateway, the LAN token, the session secret, the time after which a copy is shown as stale, `civil_status_birth_days` (5, or 20 for a hospital in a southern wilaya) and `public_holidays` (the year's religious holidays, which move each year; fixed national holidays are built in). The network of hospitals is `config/genesis.json` (public keys only, see Peer enrollment). Environment variables override the secrets: `NABD_LAN_TOKEN`, `NABD_SESSION_SECRET`, `NABD_ADMIN_TOKEN`, `NABD_ALLOW_DEMO_TOKENS`, `NABD_RAFT_SECRET`.
 
@@ -153,10 +165,15 @@ One screen per job, in French or Arabic, built to work with no Internet (fonts a
 | Screen | For | What it does |
 |---|---|---|
 | À faire | every clinical role | What this department must do now, late items first. Each row has one button that performs its next step, already filled in for that patient and order. |
-| Nouvelle saisie (key N) | every role that records | The 42 operations staff perform, grouped and searchable. Only lists what this role may do on this PC; refusals from the server are shown in plain words. |
+| Nouvelle saisie (key N) | every role that records | The 43 operations staff perform, grouped and searchable. Only lists what this role may do on this PC; refusals from the server are shown in plain words. |
 | Patients, dossier | clinical roles, admission | Patient file; every line says which department it comes from and how old the copy is. Admission also sees possible duplicates (same NIN, or same name and birth date) and merges them; the merged record points to the kept one, nothing is erased. |
-| Lits et stock | everyone | Beds, operating-room slots and stock, and which department controls each. |
+| Lits et stock | every role that handles beds or stock | Beds, operating-room slots and stock, and which department controls each. |
 | Entre hôpitaux | admission, clinicians | Incoming transfers (accept in one click), reading a shared record with its proof of origin, emergency (break-glass) reads. |
+| Chevet (tablet) | nurses, midwives, physicians | Vitals and notes at the bedside; entries queue on the tablet when Wi-Fi drops and are sent in order. |
+| Recherche réseau | admission, clinicians | Look up a network patient number: which hospitals hold records for this person, and open them with a purpose. |
+| Conflits | admission, physicians, manager | Possible same-person identities between hospitals, and records with two competing versions: a person decides. |
+| Membres | manager, admission, privacy officer | Hospitals and secondary participants of the network, enrollment votes. |
+| Mission | manager (everyone in demo) | Live activity of every department and gateway. |
 | Accès d'urgence | privacy officer | Review of emergency reads of this hospital's records; the verdict goes into the shared log. |
 | Activité | manager, admission | Counts only, no patient names. |
 | Réseau | everyone | This PC's links, the hospitals' agreement state, measured failure scenarios. |
@@ -211,10 +228,11 @@ tests/                   unit tests, no network needed
 | Legal rules checked by the team: consent and refusal (Law 18-11 art. 343–344), birth deadline counting (Ordonnance 70-20 art. 61 as amended by Law 14-08) | ✅ enforced and tested |
 | Clean install from a fresh clone, following only this README (venv, install, demo, tests) | ✅ passed on macOS, 2026-12-11; to repeat on Linux and Windows by a teammate |
 | Staff UI (FR/AR) + mission-control dashboard | ✅ |
-| Solution document, video | ⏳ |
+| Solution document ([PDF](docs/solution/Nabd-solution.pdf), [HTML source](docs/solution/solution.html)) | ✅ to be read and reworded by every teammate |
+| Video | ⏳ |
 | Backup/restore with drill, troubleshooting, security audit (peer network part) | ✅ |
 | Break-glass review, per-hospital key generation, architecture diagram, frozen API for the UI | ✅ |
-| Docker Compose deployment | ⏳ optional |
+| Docker Compose: per-hospital LANs + WAN, 16 containers, full demo passes inside it, live network monitor | ✅ tested 2026-12-11 (Docker Desktop, macOS) |
 
 ## Technology choices
 

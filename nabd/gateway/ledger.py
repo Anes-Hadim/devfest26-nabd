@@ -44,6 +44,8 @@ class IndexLedger(SyncObj):
             # cluster secret: a machine without it can neither read the index
             # metadata on the wire nor join the cluster. Change it per deployment.
             password=os.environ.get("NABD_RAFT_SECRET", "nabd-raft-dev"),
+            # in containers the advertised name (gw-h-a:9201) differs from the interface to listen on
+            bindAddress=os.environ.get("NABD_RAFT_BIND") or None,
         )
         super().__init__(self_addr, partners, conf)
         # Make the snapshot carry the index state (and nothing unpicklable).
