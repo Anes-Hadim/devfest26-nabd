@@ -34,6 +34,8 @@ export type Field = When & (
 export interface Ctx {
   patient: string | null;
   patientName: string;
+  /** the patient as this PC has it (for corrections) */
+  patientRes?: Record<string, unknown>;
   encounter: string | null;
   orders: Order[];
   pools: Pool[];
@@ -55,6 +57,8 @@ export interface Spec {
   needsPatient: boolean;
   needsEncounter?: boolean;
   fields: Field[];
+  /** starting values taken from the current patient record */
+  prefill?: (p: Record<string, unknown>) => Record<string, string>;
   build: (v: Record<string, string>, c: Ctx) => { resource: Record<string, unknown>; body?: Record<string, unknown> };
 }
 
@@ -169,6 +173,38 @@ export const SPECS: Spec[] = [
         ...(v.nin ? { identifier: [{ system: "urn:dz:nin", value: v.nin.replace(/\s/g, "") }] } : {}),
       },
     }),
+  },
+  {
+    type: "patient.updated",
+    label: { fr: "Corriger l'identité", ar: "تصحيح الهوية" },
+    help: {
+      fr: "Pour ajouter le NIN d'un dossier provisoire ou corriger une faute. Le NIN ajouté permet de retrouver les doublons.",
+      ar: "لإضافة الرقم الوطني لملف مؤقت أو تصحيح خطأ. يسمح الرقم المضاف بإيجاد الملفات المكررة.",
+    },
+    group: "admin",
+    needsPatient: true,
+    prefill: (r) => {
+      const n = (r.name as { family?: string; given?: string[] }[] | undefined)?.[0];
+      const nin = (r.identifier as { system?: string; value?: string }[] | undefined)?.find((i) => i.system === "urn:dz:nin")?.value;
+      return { family: n?.family ?? "", given: (n?.given ?? []).join(" "), birthDate: String(r.birthDate ?? ""), nin: nin ?? "" };
+    },
+    fields: [
+      { key: "family", kind: "text", label: { fr: "Nom", ar: "اللقب" }, required: true },
+      { key: "given", kind: "text", label: { fr: "Prénom", ar: "الاسم" }, required: true },
+      { key: "birthDate", kind: "date", label: { fr: "Date de naissance", ar: "تاريخ الميلاد" } },
+      { key: "nin", kind: "text", dir: "ltr", label: { fr: "NIN", ar: "رقم التعريف الوطني" } },
+    ],
+    build: (v, c) => {
+      const kept = ((c.patientRes?.identifier as { system?: string }[] | undefined) ?? []).filter((i) => i.system !== "urn:dz:nin" && i.system !== "urn:nabd:match");
+      return {
+        resource: {
+          id: c.patient,
+          name: [{ family: free(v.family), given: [free(v.given)] }],
+          ...(v.birthDate ? { birthDate: v.birthDate } : {}),
+          identifier: [...kept, ...(v.nin?.trim() ? [{ system: "urn:dz:nin", value: v.nin.replace(/\s/g, "") }] : [])],
+        },
+      };
+    },
   },
   {
     type: "coverage.recorded",

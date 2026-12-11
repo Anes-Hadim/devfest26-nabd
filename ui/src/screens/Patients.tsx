@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { displayName, identifier, maskNin, names, updatedMs } from "@/api/fhir";
 import { usePatients } from "@/api/usePatients";
+import { useAuth } from "@/auth/AuthContext";
+import Duplicates from "@/components/Duplicates";
 import AppShell from "@/components/AppShell";
 import { Empty, LoadState, PageHeader } from "@/components/ui";
 import { fill, useI18n } from "@/i18n";
@@ -18,11 +20,13 @@ function Content() {
   const { t, lang } = useI18n();
   const fmt = useFormat();
   const age = useAge();
-  const { data, error, loading, reload } = usePatients(20000);
+  const { data, error, loading, reload, byId } = usePatients(20000);
+  const { user } = useAuth();
   const [q, setQ] = useState("");
 
   const rows = useMemo(() => {
-    const items = [...(data?.items ?? [])].sort((a, b) => (updatedMs(b.resource) ?? 0) - (updatedMs(a.resource) ?? 0));
+    // a record merged into another one is reached through that one
+    const items = [...(data?.items ?? [])].filter((it) => it.resource.active !== false).sort((a, b) => (updatedMs(b.resource) ?? 0) - (updatedMs(a.resource) ?? 0));
     const needle = fold(q.trim());
     if (!needle) return items;
     return items.filter(({ resource: p }) => {
@@ -33,11 +37,12 @@ function Content() {
   }, [data, q]);
 
   const sex = (g?: string) => (g === "male" ? t.common.male : g === "female" ? t.common.female : g ? t.common.other : "");
-  const total = data?.items.length ?? 0;
+  const total = data?.items.filter((it) => it.resource.active !== false).length ?? 0;
 
   return (
     <>
       <PageHeader title={t.patients.title} intro={t.patients.intro} />
+      {user?.role === "admission_officer" && <Duplicates byId={byId} />}
 
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div className="w-full max-w-md">
