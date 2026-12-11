@@ -71,21 +71,21 @@ Replication, audit, RBAC, `/catalog` and the UI forms pick it up automatically.
 
 ## 4. What to add next (ordered by judging impact)
 
-**Must have before the demo**
-1. **Department worklists.** Add `GET /worklist` per department: lab orders without a result, prescriptions without a dispense, OR requests without a slot. This is how staff "act on the information they need" and gives the UI team its main screens.
-2. **Missing operations the brief names.** Visit and procedure scheduling exists (`appointment.scheduled`). Still missing:
-   - pharmacy fulfilment status visible to care staff: join `MedicationDispense` to `MedicationRequest` in a read;
-   - specimen status updates;
-   - imaging exam status;
-   - surgery → ward post-operative handover (it is `encounter.transferred` with `to_department=ward`; add a handover note);
-   - discharge that also releases the bed.
-3. **Compound commands.** Example: `discharge` = `encounter.discharged` + `bed.released`, done in one transaction in `store.commit_local`.
-4. **Backup / restore scripts** (a required deliverable): `sqlite3 file ".backup data/backup/…"` per department, plus a restore and a re-sync check.
+**Must have before the demo** (all done on branch `core/worklists-login-discharge`)
+1. ✅ **Department worklists.** `GET /worklist` (`to_do`, `my_orders`, `patients_here`, `held`) and `GET /orders/status?patient=`, in `nabd/core/worklist.py`. An order is followed by the resources that reference it (`basedOn`, `request`, `authorizingPrescription`).
+2. ✅ **Missing operations the brief names.**
+   - pharmacy fulfilment visible to care staff: `my_orders` and `/orders/status` show "dispensed" and "given";
+   - specimen status: `specimen.sent` (ward → lab, ownership moves) and `specimen.status.updated`;
+   - imaging exam status: `imaging.status.updated`;
+   - surgery → ward handover: `encounter.transferred` with `body.handover_note` creates a handover `Communication` in the same transaction;
+   - discharge that frees the bed: `encounter.discharged` with `body.pool_id` + `body.unit`.
+3. ✅ **Compound commands.** Discharge + bed release are applied in one transaction in `Store._apply`, and refused together.
+4. ✅ **Backup / restore scripts:** `scripts/backup.py` (backup, verify, restore, drill).
 
 **Strong extras**
 
 5. **Escrow refill policy.** The ward requests a new grant when its quota falls below a threshold. Show it on the dashboard.
-6. **Real offline login.** Replace the static tokens with local password + PIN accounts (bcrypt) per hospital, or a local Keycloak. No external identity provider (Autonomy criterion).
+6. ✅ **Real offline login.** `nabd/shared/auth.py`: scrypt passwords, signed sessions every node of the hospital accepts, lockout; `scripts/accounts.py`.
 7. **Encryption at rest** on department PCs (SQLCipher) and TLS on the LAN. Put both in the audit as "implemented" or "residual risk".
 8. **Arabic/French labels** for each catalog entry, so the UI is generated from `/catalog`.
 
