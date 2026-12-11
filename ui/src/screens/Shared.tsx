@@ -110,6 +110,13 @@ export default function Shared() {
   );
 }
 
+/** One shared record with its open / accept controls, for other pages (network patient lookup). */
+export function SharedRecord({ it, incoming }: { it: InboxItem; incoming: boolean }) {
+  const { lang } = useI18n();
+  const tr = (k: keyof typeof S, v: Record<string, string | number> = {}) => fillL(S[k][lang], v);
+  return <Row it={it} incoming={incoming} tr={tr} />;
+}
+
 function Row({ it, incoming, tr }: { it: InboxItem; incoming: boolean; tr: (k: keyof typeof S, v?: Record<string, string | number>) => string }) {
   const { lang, t } = useI18n();
   const fmt = useFormat();
@@ -162,9 +169,15 @@ function Row({ it, incoming, tr }: { it: InboxItem; incoming: boolean; tr: (k: k
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-2 text-xs text-ink-soft">
-            <span className="font-semibold uppercase tracking-[0.04em] rtl:normal-case rtl:tracking-normal">{tr("transfer")}</span>
-            <span aria-hidden>·</span>
-            <span className="num">{fmt.ago(hlcMs(it.ts))}</span>
+            <span className="font-semibold uppercase tracking-[0.04em] rtl:normal-case rtl:tracking-normal">
+              {it.summary && !/ to H-|^Transfert/.test(it.summary) ? it.summary : tr("transfer")}
+            </span>
+            {it.ts && (
+              <>
+                <span aria-hidden>·</span>
+                <span className="num">{fmt.ago(hlcMs(it.ts))}</span>
+              </>
+            )}
             <span aria-hidden>·</span>
             <span>{tr("version", { v: it.version })}</span>
           </p>
