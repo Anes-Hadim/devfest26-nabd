@@ -4,7 +4,7 @@
 
 When the network, a department or a whole hospital goes down, Algerian hospitals fall back to paper and phone calls, and records stop following the patient. Nabd keeps every department of a hospital working on its own. Hospitals share patient files as equal peers with no central server, and no one can read a shared record without first leaving an audit entry that every hospital holds.
 
-> Solution document: [PDF](docs/solution/Nabd-solution.pdf) (4 pages) · [editable Word / Google Docs version](docs/solution/Nabd-solution.docx) · [Video, 4:38](docs/video/nabd-video.mp4) ([narration](docs/video/narration.md)) · Synthetic data only, never real patients.
+> Solution document: [PDF](docs/solution/Nabd-solution.pdf) (4 pages) · [editable Word / Google Docs version](docs/solution/Nabd-solution.docx) · Synthetic data only, never real patients.
 
 ## Architecture
 
@@ -13,8 +13,8 @@ When the network, a department or a whole hospital goes down, Algerian hospitals
 * **How the whole system works**, feature by feature, with system-design diagrams (Mermaid): [docs/SYSTEM.md](docs/SYSTEM.md). Start here.
 * **What the hospital does, who does it, how work passes between people, and our assumptions:** [docs/OPERATIONS.md](docs/OPERATIONS.md) (49 operations across 7 departments and administration, generated from the code).
 * **Running it in a real hospital** (measured equipment needs, single points of failure, training, who decides what, limits and their owners): [docs/PILOT.md](docs/PILOT.md).
-* **Inside a hospital** ([docs/TEAM-CORE.md](docs/TEAM-CORE.md)). Every department runs the same program with its own database. Each operation has a safety class (APPEND, OWNER, ESCROW or HOLD) that decides what may happen during an outage. Beds, operating-room slots and drug stock use escrow quotas, so the same unit can never be booked twice, even offline.
-* **Between hospitals** ([docs/TEAM-DISTRIBUTED.md](docs/TEAM-DISTRIBUTED.md)). Raft replicates a signed, hash-chained index of the shared patient file. Each document is AES-encrypted and its key is split 2-of-3 across hospitals with Shamir's scheme. A hospital releases its share only after the access request has been committed to the index.
+* **Inside a hospital.** Every department runs the same program with its own database. Each operation has a safety class (APPEND, OWNER, ESCROW or HOLD) that decides what may happen during an outage. Beds, operating-room slots and drug stock use escrow quotas, so the same unit can never be booked twice, even offline.
+* **Between hospitals.** Raft replicates a signed, hash-chained index of the shared patient file. Each document is AES-encrypted and its key is split 2-of-3 across hospitals with Shamir's scheme. A hospital releases its share only after the access request has been committed to the index.
 
 ## Quick start (Linux / macOS, Python 3.11+, no Docker needed)
 
@@ -28,15 +28,9 @@ python scripts/control.py             # mission control on 127.0.0.1:8300 (lets 
 python scripts/nabd.py stop           # or: reset (wipe data, keep keys)
 ```
 
-Staff interface (French / Arabic), Node 20+, built once:
+The staff interface (French / Arabic) is already built, in `ui/out`, and every department PC serves it once the network runs: http://127.0.0.1:8101 (CHU A admission), 8103 (CHU A lab), 8111 (CHU B admission)… Sample accounts are on the login page; the password is `nabd-demo`.
 
-```bash
-cd ui && npm install && npm run build && cd ..   # static site in ui/out, no Internet needed afterwards
-python scripts/nabd.py demo                      # each department PC now serves it: http://127.0.0.1:8101 (admission),
-                                                 # 8103 (lab), 8111 (H-B admission)... sample accounts on the login page, password nabd-demo
-```
-
-For UI development, `cd ui && npm run dev` serves it on http://localhost:3000 with a PC switcher on the login page.
+To change the interface (Node 20+): `cd ui && npm install && npm run dev` serves it on http://localhost:3000 with a PC switcher on the login page; `npm run build` writes a new `ui/out`.
 
 To populate the UI with synthetic records and keep existing data, run these commands from the repository root with the virtual environment active.
 
@@ -67,7 +61,7 @@ docker compose down -v                # stop and wipe everything (keys included)
 
 Each hospital has its own network (`nabd-lan-h-a`, `-h-b`, `-h-c`) with its departments and its gateway; only the three gateways share `nabd-wan`. A department of CHU A cannot even resolve a CHU B machine: everything between hospitals goes through the gateways, as on real sites. Each hospital's data and private keys live on its own volume. Under Docker the failure buttons act on containers (`kill`, `pause`, `stop`/`start`; isolation is the node's own network switch). The backup drill runs only without Docker. Same ports as above, published on 127.0.0.1 only.
 
-**Configuration.** One file per hospital, `config/<hospital>.json`: its departments and their addresses, how it is organised (below), its gateway, the LAN token, the session secret, the time after which a copy is shown as stale, `civil_status_birth_days` (5, or 20 for a hospital in a southern wilaya) and `public_holidays` (the year's religious holidays, which move each year; fixed national holidays are built in). The network of hospitals is `config/genesis.json` (public keys only, see Peer enrollment). Environment variables override the secrets: `NABD_LAN_TOKEN`, `NABD_SESSION_SECRET`, `NABD_ADMIN_TOKEN`, `NABD_ALLOW_DEMO_TOKENS`, `NABD_RAFT_SECRET`.
+**Configuration.** `.env` at the root holds the network-wide demo settings (demo accounts on, admin key, Raft secret, mission-control port), read by every node, gateway, script and container; a variable already set in the environment wins. Its values are the public development ones: a real installation replaces them and keeps its copy out of any repository. One file per hospital, `config/<hospital>.json`: its departments and their addresses, how it is organised (below), its gateway, the LAN token, the session secret, the time after which a copy is shown as stale, `civil_status_birth_days` (5, or 20 for a hospital in a southern wilaya) and `public_holidays` (the year's religious holidays, which move each year; fixed national holidays are built in). The network of hospitals is `config/genesis.json` (public keys only, see Peer enrollment). Environment variables override the secrets: `NABD_LAN_TOKEN`, `NABD_SESSION_SECRET`, `NABD_ADMIN_TOKEN`, `NABD_ALLOW_DEMO_TOKENS`, `NABD_RAFT_SECRET`.
 
 **Each hospital its own organisation.** No two hospitals are organised the same way, so the optional `organisation` block of `config/<hospital>.json` describes this one, with no code change. EHS C in the demo has no laboratory department: its lab staff work at the emergency PC, and lab orders go there.
 
@@ -215,12 +209,9 @@ Build for a hospital install with `NEXT_PUBLIC_NABD_DEMO=off npm run build` (hid
 
 Every endpoint the UI uses, with the role allowed and a real example response: [docs/API.md](docs/API.md).
 
-## Explainers for the team and the judges
+## Problem research
 
-* [docs/SYSTEM.md](docs/SYSTEM.md): the whole system, feature by feature, with diagrams. The reference document.
-* [docs/course.html](docs/course.html): the whole system in 9 animated lessons, following one patient.
-* [docs/hospital-core.html](docs/hospital-core.html): a deeper look inside one hospital.
-* [docs/problem-research.html](docs/problem-research.html): the problem tree, the problem statement, and existing approaches compared.
+[docs/problem-research.html](docs/problem-research.html): the problem tree, the problem statement, and the existing approaches compared.
 
 ## Security
 
@@ -230,6 +221,7 @@ The privacy and security audit is in [docs/SECURITY-AUDIT.md](docs/SECURITY-AUDI
 
 ```
 nabd/shared/catalog.py   the operations catalog: event types, safety classes, roles, read scopes
+nabd/shared/organisation.py  one hospital's own organisation (names, where roles work, routing), safety rules locked
 nabd/shared/events.py    the event envelope (FHIR R4 resource + provenance)
 nabd/shared/hlc.py       hybrid logical clock
 nabd/shared/auth.py      offline login: scrypt passwords, signed sessions, lockout
@@ -237,45 +229,46 @@ nabd/core/               department node: store (log + projection + escrow), rul
 nabd/gateway/            peer gateway: state (index state machine), ledger (Raft), crypto, node, HTTP API
 nabd/learner/            light client for clinics / labs / pharmacies (non-voting, no key shares)
 scripts/                 genesis.py (keys + network), enroll.py (vote in a participant), backup.py (backup, restore, drill),
-                         accounts.py (staff accounts), nabd.py (process control), control.py (mission control), demo_journey.py
-config/                  hospital topologies + genesis.json (public keys)
+                         accounts.py (staff accounts), nabd.py (process control), control.py (mission control), demo_journey.py,
+                         seed.py (synthetic records for the UI), catalog_doc.py (regenerates section 1 of OPERATIONS.md)
+config/                  one file per hospital (departments, addresses, organisation) + genesis.json (public keys, generated)
 fixtures/users.json      synthetic staff accounts (one per role), scrypt hashes of the demo password
+ui/                      staff interface (Next.js, exported as static files); ui/out is the build every department PC serves
+deploy/docker/, docker-compose.yml   the whole network in containers
+docs/                    system reference, API, operations, pilot, security audit, solution document and its D2 diagrams
 tests/                   unit tests, no network needed
+.env                     network-wide demo settings (public development values)
 ```
 
 ## Status
 
 | Part | State |
 |---|---|
-| Hospital core: schema, replication, escrow, ownership, RBAC, audit | ✅ skeleton working and tested |
-| Peer network: Raft index, encrypted sharing, access control, isolation, reconciliation | ✅ skeleton working and tested |
-| Secondary participants (enrollment by vote, scoped access) + receiving-side referral import + recovery metrics | ✅ in the demo |
-| Offline login, worklists and order status, discharge that frees the bed, handover notes, specimen and imaging status | ✅ in the demo |
-| Mission-control helper (failure buttons for the dashboard), security audit for one hospital, scaling plan | ✅ |
-| Maternity, blood bank, transport between hospitals, consent, administration (cover, discharge letter, birth and death declarations with legal deadlines, activity report) | ✅ in the demo |
-| Operations, handoffs and assumptions ([docs/OPERATIONS.md](docs/OPERATIONS.md)); equipment, training, governance and limits ([docs/PILOT.md](docs/PILOT.md)) | ✅ |
-| Legal rules checked by the team: consent and refusal (Law 18-11 art. 343–344), birth deadline counting (Ordonnance 70-20 art. 61 as amended by Law 14-08) | ✅ enforced and tested |
-| Clean install from a fresh clone, following only this README (venv, install, demo, tests) | ✅ passed on macOS, 2026-12-11; to repeat on Linux and Windows by a teammate |
-| Staff UI (FR/AR) + mission-control dashboard | ✅ |
-| Solution document ([PDF](docs/solution/Nabd-solution.pdf), [editable .docx](docs/solution/Nabd-solution.docx), [diagram sources](docs/solution/diagrams)) | ✅ to be read and reworded by every teammate |
-| [Video](docs/video/nabd-video.mp4) (4:38, captions on screen; [narration script](docs/video/narration.md) for an optional voice-over) | ✅ filmed on the real network, synthetic patients |
-| Backup/restore with drill, troubleshooting, security audit (peer network part) | ✅ |
-| Break-glass review, per-hospital key generation, architecture diagram, frozen API for the UI | ✅ |
-| Docker Compose: per-hospital LANs + WAN, 16 containers, full demo passes inside it, live network monitor | ✅ tested 2026-12-11 (Docker Desktop, macOS) |
-| Each hospital its own organisation (`organisation` in `config/<hospital>.json`), safety rules locked | ✅ demo step 16, `tests/test_organisation.py` |
+| Hospital core: schema, replication, escrow, ownership, roles, audit | Working and tested |
+| Peer network: Raft index, encrypted sharing, access control, isolation, reconciliation | Working and tested |
+| Secondary participants (enrollment by vote, scoped access), receiving-side referral import, recovery metrics | In the demo |
+| Offline login, worklists and order status, discharge that frees the bed, handover notes, specimen and imaging status | In the demo |
+| Maternity, blood bank, transport between hospitals, consent, administration (cover, discharge letter, birth and death declarations with legal deadlines, activity report) | In the demo |
+| Each hospital its own organisation (`organisation` in `config/<hospital>.json`), safety rules locked | Demo step 16, `tests/test_organisation.py` |
+| Legal rules: consent and refusal (Law 18-11 art. 343–344), birth deadline counting (Ordonnance 70-20 art. 61 as amended by Law 14-08) | Enforced and tested |
+| Staff interface (FR/AR) and mission-control dashboard | Built (`ui/out`); every page checked for all 16 roles |
+| Docker Compose: per-hospital LANs + WAN, 16 containers, live network monitor | Full demo passes inside it (Docker Desktop, macOS, 2026-12-11) |
+| Backup, restore and drill; troubleshooting; security audit | Done |
+| Operations, handoffs and assumptions ([docs/OPERATIONS.md](docs/OPERATIONS.md)); equipment, training, governance and limits ([docs/PILOT.md](docs/PILOT.md)) | Done |
+| Solution document ([PDF](docs/solution/Nabd-solution.pdf), [editable .docx](docs/solution/Nabd-solution.docx), [D2 diagram sources](docs/solution/diagrams): `d2 --sketch --pad 16 X.d2 X.svg`) | Done |
 
 ## Technology choices
 
 | Component | What we use | Open source? | Why |
 |---|---|---|---|
-| Language | Python 3.11+ | Yes | The whole team reads it; fast to build and explain (a Go port of the gateway is the production option, see the course page) |
+| Language | Python 3.11+ | Yes | The whole team reads it; fast to build and explain (a Go port of the gateway is the production option) |
 | HTTP API | FastAPI, Uvicorn, Pydantic | Yes (MIT / BSD) | Small, typed, self-documenting (`/docs` on every node) |
 | Storage | SQLite (WAL mode), one file per department | Yes (public domain) | No database server to install or administer; survives power cuts |
 | Consensus between hospitals | PySyncObj (Raft) | Yes (MIT) | A well-understood algorithm, no external service |
 | Cryptography | PyCA `cryptography` (Ed25519 signatures, AES-GCM), libsodium through PyNaCl (sealed boxes), pycryptodome (Shamir secret sharing), scrypt from the standard library | Yes (Apache / BSD) | **No hand-written cryptography**: only widely audited libraries |
 | HTTP client | httpx | Yes (BSD) | |
 | Data model | HL7 FHIR R4 resources | Open standard | What other hospital systems can read |
-| Third-party services at run time | **None**: no cloud, no external identity provider, no internet | — | Autonomy criterion |
+| Third-party services at run time | **None**: no cloud, no external identity provider, no internet | | Autonomy criterion |
 
 ## Credits and license
 
