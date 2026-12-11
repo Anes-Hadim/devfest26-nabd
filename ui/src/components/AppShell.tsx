@@ -158,29 +158,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
       </a>
 
       <aside className="border-line bg-tile lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:border-e">
-        {/* brand + department sign */}
-        <div className="flex items-start justify-between gap-3 px-4 pt-4 lg:block lg:px-5 lg:pt-5">
-          <div className="min-w-0">
-            <p className="flex items-center gap-2 text-sm font-semibold">
-              <span aria-hidden className="grid size-6 place-items-center rounded-md bg-sign text-white">
-                <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 10.5h3.5l2-5 3 9 2-6 1.2 2H18" /></svg>
-              </span>
-              <span lang="fr" dir="ltr">Nabd</span>
-              <span lang="ar" dir="rtl" className="font-arabic font-normal text-ink-soft">نبض</span>
-            </p>
-            {status && (
-              <div className="mt-4 hidden lg:block">
-                <p className="eyebrow">{hospitalName(status.hospital, lang)}</p>
-                <p lang="fr" dir="ltr" className={`mt-1 text-lg font-semibold leading-tight tracking-[-0.01em] ${lang === "ar" ? "text-right" : ""}`}>
-                  {deptName(status.department, "fr")}
-                </p>
-                <p lang="ar" dir="rtl" className={`font-arabic text-base text-ink-soft ${lang === "ar" ? "" : "text-left"}`}>
-                  {deptName(status.department, "ar")}
-                </p>
-              </div>
-            )}
-          </div>
-          <div className="flex items-center gap-1 lg:hidden">
+        {/* tablet: brand, language and logout on one line */}
+        <div className="flex items-start justify-between gap-3 px-4 pt-4 lg:hidden">
+          <p className="flex items-center gap-2 text-sm font-semibold">
+            <Logo />
+            <span lang="fr" dir="ltr">Nabd</span>
+            <span lang="ar" dir="rtl" className="font-arabic font-normal text-ink-soft">نبض</span>
+          </p>
+          <div className="flex items-center gap-1">
             <button type="button" onClick={toggle} lang={lang === "fr" ? "ar" : "fr"} className="h-9 rounded-md px-2.5 text-sm font-medium hover:bg-hover">
               {t.switchTo}
             </button>
@@ -189,19 +174,36 @@ export default function AppShell({ children }: { children: ReactNode }) {
             </button>
           </div>
         </div>
-
         {status && (
           <p className="px-4 pt-1 text-sm font-semibold lg:hidden">
             {deptName(status.department, lang)} <span className="font-normal text-ink-soft">· {hospitalName(status.hospital, lang)}</span>
           </p>
         )}
 
+        {/* desktop: the department sign, compact: which PC this is, in both languages */}
+        <div className="hidden shrink-0 items-center gap-2.5 px-4 pt-4 lg:flex" title="Nabd · نبض">
+          <Logo big />
+          <span className="sr-only">Nabd</span>
+          {status && (
+            <div className="min-w-0" title={`${deptName(status.department, lang)} · ${hospitalName(status.hospital, lang)}`}>
+              <p lang="fr" dir="ltr" className={`truncate text-[0.9375rem] font-semibold leading-tight tracking-[-0.01em] ${lang === "ar" ? "text-right" : ""}`}>
+                {deptName(status.department, "fr")}
+              </p>
+              <p className="truncate text-xs leading-snug text-ink-soft">
+                <span lang="ar" dir="rtl" className="font-arabic">{deptName(status.department, "ar")}</span>
+                <span aria-hidden> · </span>
+                {hospitalName(status.hospital, lang)}
+              </p>
+            </div>
+          )}
+        </div>
+
         {allowed.length > 0 && (
-        <div className="px-4 pt-4 lg:px-3 lg:pt-5">
+          <div className="shrink-0 px-4 pt-3 lg:px-3">
             <button
               type="button"
               onClick={() => setActing({})}
-              className="group flex h-10 w-full items-center gap-2 rounded-md bg-sign px-3 text-sm font-medium text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] transition-[background-color,transform] duration-150 hover:bg-sign-deep active:scale-[0.98]"
+              className="group flex h-10 w-full items-center gap-2 rounded-md bg-sign px-3 text-sm font-medium text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] transition-[background-color,transform] duration-150 hover:bg-sign-deep active:scale-[0.98] lg:h-9"
             >
               <IconPlus size={18} />
               <span className="flex-1 text-start">{t.ui.newAction}</span>
@@ -210,7 +212,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </div>
         )}
 
-        <nav aria-label={t.nav.main} className="min-h-0 overflow-x-auto px-4 py-3 [scrollbar-width:thin] lg:flex-1 lg:overflow-y-auto lg:px-3 lg:pb-4 lg:pt-5">
+        {/* no visible scrollbar: the list is sized to fit; it only scrolls on a very short screen */}
+        <nav aria-label={t.nav.main} className="min-h-0 overflow-x-auto px-4 py-3 [scrollbar-width:none] lg:flex-1 lg:overflow-y-auto lg:px-3 lg:py-2.5 [&::-webkit-scrollbar]:hidden">
           {/* tablet: one scrolling row; desktop: groups with a heading each */}
           <ul className="flex gap-1 lg:hidden">
             {[...groups.flatMap((g) => g.items), ...extra].map((n) => (
@@ -219,11 +222,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
               </li>
             ))}
           </ul>
-          <div className="hidden space-y-5 lg:block">
+          <div className="hidden space-y-2.5 lg:block [@media(max-height:680px)]:space-y-1.5">
             {groups.map((g) => (
               <div key={g.key} role="group" aria-labelledby={`nav-${g.key}`}>
-                <p id={`nav-${g.key}`} className="mb-1 px-2.5 text-xs font-medium text-ink-faint">{t.nav[g.key]}</p>
-                <ul className="space-y-0.5">
+                <p id={`nav-${g.key}`} className="mb-0.5 px-2.5 text-xs font-medium leading-5 text-ink-faint [@media(max-height:680px)]:sr-only">{t.nav[g.key]}</p>
+                <ul>
                   {g.items.map((n) => (
                     <li key={n.key}>
                       <NavLink n={n} on={active(n.href)} label={t.nav[n.key]} count={counts[n.key]} />
@@ -235,58 +238,48 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </div>
         </nav>
 
-        <div className="hidden shrink-0 border-t border-line pt-2 lg:block">
-          {extra.length > 0 && (
-            <ul className="flex gap-1 px-3 pb-1">
-              {extra.map((n) => {
-                const on = active(n.href);
-                const Icon = n.icon;
-                return (
-                  <li key={n.key} className="min-w-0 flex-1">
-                    <Link href={n.href} aria-current={on ? "page" : undefined}
-                      className={`flex h-8 items-center justify-center gap-1.5 rounded-md px-2 text-xs transition-colors ${on ? "bg-white font-semibold text-sign shadow-panel" : "text-ink-soft hover:bg-hover hover:text-ink"}`}>
-                      <Icon size={15} className={on ? "text-sign" : "text-ink-faint"} />
-                      <span className="truncate">{t.nav[n.key]}</span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {/* live link state of this PC */}
-          <Link href="/poste/" className="mx-3 mb-2 block rounded-md px-2.5 py-2 hover:bg-hover" aria-live="polite">
-            <p className="flex items-center gap-2 text-sm font-medium leading-snug">
-              <Lamp state={someDown ? "offline" : state} />
-              <span className="min-w-0">{headline}</span>
-            </p>
+        <div className="hidden shrink-0 border-t border-line lg:block">
+          {/* live link state of this PC, on one line; the full sentence is the tooltip and the PC page */}
+          <Link href="/poste/" title={headline} aria-live="polite"
+            className="flex h-9 items-center gap-2 px-5 text-xs font-medium hover:bg-hover">
+            <Lamp state={someDown ? "offline" : state} />
+            <span className="min-w-0 flex-1 truncate">{t.nav[SHORT[someDown ? "connectedSome" : state]]}</span>
             {status && status.peers.length > 0 && (
-              <ul className="mt-2 flex flex-wrap gap-1" aria-label={t.status.reachable}>
+              <span className="flex shrink-0 gap-0.5" aria-label={t.status.reachable} role="img">
                 {status.peers.map((p) => {
                   const ok = !status.isolated && peerReachable(p);
                   return (
-                    <li key={p.dept} title={`${deptName(p.dept, lang)} : ${ok ? t.status.peerOk : t.status.peerDown}`}
-                      className={`h-1.5 w-5 rounded-full ${ok ? "bg-lamp-ok/80" : "bg-lamp-stop"}`}>
-                      <span className="sr-only">{deptName(p.dept, lang)} : {ok ? t.status.peerOk : t.status.peerDown}</span>
-                    </li>
+                    <span key={p.dept} title={`${deptName(p.dept, lang)} : ${ok ? t.status.peerOk : t.status.peerDown}`}
+                      className={`h-3 w-1 rounded-full ${ok ? "bg-lamp-ok/80" : "bg-lamp-stop"}`} />
                   );
                 })}
-              </ul>
+              </span>
             )}
           </Link>
 
-          <div className="flex items-center gap-2.5 border-t border-line px-4 py-3">
-            <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-sign-tint text-xs font-semibold text-sign">{initials}</span>
-            <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 border-t border-line px-3 py-2">
+            <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-sign-tint text-xs font-semibold text-sign">{initials}</span>
+            <div className="min-w-0 flex-1" title={`${person} · ${t.roles[user.role] ?? user.role}`}>
               <p className="truncate text-sm font-semibold leading-tight">{person}</p>
-              <p className="truncate text-xs text-ink-soft">{t.roles[user.role] ?? user.role}</p>
+              <p className="truncate text-xs leading-tight text-ink-soft">{t.roles[user.role] ?? user.role}</p>
             </div>
+            {extra.map((n) => {
+              const Icon = n.icon;
+              const on = active(n.href);
+              return (
+                <Link key={n.key} href={n.href} aria-label={t.nav[n.key]} title={t.nav[n.key]} aria-current={on ? "page" : undefined}
+                  className={`grid size-7 shrink-0 place-items-center rounded-md ${on ? "bg-white text-sign shadow-panel" : "text-ink-soft hover:bg-hover hover:text-ink"}`}>
+                  <Icon size={17} />
+                </Link>
+              );
+            })}
             <button type="button" onClick={toggle} lang={lang === "fr" ? "ar" : "fr"} aria-label={t.switchLabel} title={t.switchLabel}
-              className="grid size-8 place-items-center rounded-md text-ink-soft hover:bg-hover hover:text-ink">
-              <IconGlobe size={18} />
+              className="grid size-7 shrink-0 place-items-center rounded-md text-ink-soft hover:bg-hover hover:text-ink">
+              <IconGlobe size={17} />
             </button>
             <button type="button" onClick={logout} aria-label={t.home.logout} title={t.home.logout}
-              className="grid size-8 place-items-center rounded-md text-ink-soft hover:bg-hover hover:text-ink">
-              <IconLogout size={18} className="rtl:-scale-x-100" />
+              className="grid size-7 shrink-0 place-items-center rounded-md text-ink-soft hover:bg-hover hover:text-ink">
+              <IconLogout size={17} className="rtl:-scale-x-100" />
             </button>
           </div>
         </div>
@@ -310,6 +303,18 @@ export default function AppShell({ children }: { children: ReactNode }) {
   );
 }
 
+const SHORT = {
+  checking: "stChecking", connected: "stConnected", connectedSome: "stSome", offline: "stOffline", rebuilding: "stRebuilding", unreachable: "stUnreachable",
+} as const;
+
+function Logo({ big }: { big?: boolean }) {
+  return (
+    <span aria-hidden className={`grid shrink-0 place-items-center rounded-md bg-sign text-white ${big ? "size-8" : "size-6"}`}>
+      <svg width={big ? 17 : 14} height={big ? 17 : 14} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 10.5h3.5l2-5 3 9 2-6 1.2 2H18" /></svg>
+    </span>
+  );
+}
+
 /** One rail entry. The current page is a raised tile with the brand edge; a count says something waits there. */
 function NavLink({ n, on, label, count }: { n: NavItem; on: boolean; label: string; count?: { n: number; tone: "warn" | "alert" } }) {
   const Icon = n.icon;
@@ -317,7 +322,7 @@ function NavLink({ n, on, label, count }: { n: NavItem; on: boolean; label: stri
     <Link
       href={n.href}
       aria-current={on ? "page" : undefined}
-      className={`relative flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors ${
+      className={`relative flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors lg:h-[1.875rem] [@media(max-height:680px)]:lg:h-7 ${
         on ? "bg-white font-semibold text-sign shadow-panel" : "text-ink-soft hover:bg-hover hover:text-ink"
       }`}
     >
