@@ -53,30 +53,54 @@ function Content() {
 
   return (
     <>
-      <PageHeader title={t.audit.title} intro={t.audit.intro} />
+      <PageHeader
+        title={t.audit.title}
+        aside={
+          v && (
+            <p
+              role={v.ok ? "status" : "alert"}
+              className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium ${v.ok ? "bg-sign-tint text-sign" : "bg-alert text-white"}`}
+            >
+              <svg
+                aria-hidden
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                {v.ok ? <path d="M20 6 9 17l-5-5" /> : <path d="M12 8v5m0 3.5v.5M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />}
+              </svg>
+              {v.ok ? fill(t.audit.intact, { n: fmt.num(v.checked) }) : fill(t.audit.broken, { n: v.broken_at ?? "?" })}
+            </p>
+          )
+        }
+      />
 
-      {v && (
-        <p
-          role={v.ok ? "status" : "alert"}
-          className={`mb-6 flex items-center gap-2.5 rounded-lg px-4 py-3 text-sm font-semibold ${v.ok ? "bg-sign-tint text-sign" : "bg-alert text-white"}`}
-        >
-          <svg aria-hidden width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            {v.ok ? <path d="M20 6 9 17l-5-5" /> : <path d="M12 8v5m0 3.5v.5M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />}
-          </svg>
-          {v.ok ? fill(t.audit.intact, { n: fmt.num(v.checked) }) : fill(t.audit.broken, { n: v.broken_at ?? "?" })}
-        </p>
-      )}
-
-      <div className="mb-5 flex flex-wrap items-end gap-x-6 gap-y-4">
+      <div className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-4">
         <div className="w-full max-w-sm">
-          <label htmlFor="aq" className="mb-1.5 block text-sm font-medium">{t.audit.search}</label>
-          <input id="aq" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.audit.searchHint}
-            className="h-10 w-full rounded-md border border-rule bg-white outline-none transition-[border-color,box-shadow] placeholder:text-ink-faint focus:border-sign focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--color-sign)_18%,transparent)] px-3 text-base" />
+          <label htmlFor="aq" className="sr-only">
+            {t.audit.search}
+          </label>
+          <input
+            id="aq"
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={t.audit.searchHint}
+            className="h-10 w-full rounded-md border border-rule bg-white outline-none transition-[border-color,box-shadow] placeholder:text-ink-faint focus:border-sign focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--color-sign)_18%,transparent)] px-3 text-base"
+          />
         </div>
         <fieldset className="flex rounded-md bg-line/70 p-0.5">
           <legend className="sr-only">{t.audit.colOutcome}</legend>
           {[false, true].map((d) => (
-            <label key={String(d)} className={`cursor-pointer rounded px-3 py-1.5 text-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-sign ${onlyDenied === d ? "bg-white font-semibold text-ink shadow-panel" : "text-ink"}`}>
+            <label
+              key={String(d)}
+              className={`cursor-pointer rounded px-3 py-1.5 text-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-sign ${onlyDenied === d ? "bg-white font-semibold text-ink shadow-panel" : "text-ink"}`}
+            >
               <input type="radio" name="outcome" className="sr-only" checked={onlyDenied === d} onChange={() => setOnlyDenied(d)} />
               {d ? t.audit.filterDenied : t.audit.filterAll}
             </label>
@@ -84,8 +108,16 @@ function Content() {
         </fieldset>
         <label className="flex items-center gap-2 text-sm text-ink-soft">
           {t.audit.show}
-          <select value={limit} onChange={(e) => setLimit(Number(e.target.value))} className="h-9 rounded-md border border-rule bg-white outline-none transition-[border-color,box-shadow] placeholder:text-ink-faint focus:border-sign focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--color-sign)_18%,transparent)] px-2 text-sm text-ink">
-            {[100, 200, 500, 1000].map((n) => <option key={n} value={n}>{n}</option>)}
+          <select
+            value={limit}
+            onChange={(e) => setLimit(Number(e.target.value))}
+            className="h-9 rounded-md border border-rule bg-white outline-none transition-[border-color,box-shadow] placeholder:text-ink-faint focus:border-sign focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--color-sign)_18%,transparent)] px-2 text-sm text-ink"
+          >
+            {[100, 200, 500, 1000].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
           </select>
         </label>
       </div>
@@ -100,12 +132,24 @@ function Content() {
             <table className="w-full min-w-[46rem] text-sm">
               <thead className="border-b border-line text-xs text-ink-soft">
                 <tr>
-                  <th scope="col" className="px-5 py-3 text-start font-normal">{t.audit.colTime}</th>
-                  <th scope="col" className="px-3 py-3 text-start font-normal">{t.audit.colWho}</th>
-                  <th scope="col" className="px-3 py-3 text-start font-normal">{t.audit.colAction}</th>
-                  <th scope="col" className="px-3 py-3 text-start font-normal">{t.audit.colTarget}</th>
-                  <th scope="col" className="px-3 py-3 text-start font-normal">{t.audit.colOutcome}</th>
-                  <th scope="col" className="hidden px-5 py-3 text-end font-normal xl:table-cell">#</th>
+                  <th scope="col" className="px-5 py-3 text-start font-normal">
+                    {t.audit.colTime}
+                  </th>
+                  <th scope="col" className="px-3 py-3 text-start font-normal">
+                    {t.audit.colWho}
+                  </th>
+                  <th scope="col" className="px-3 py-3 text-start font-normal">
+                    {t.audit.colAction}
+                  </th>
+                  <th scope="col" className="px-3 py-3 text-start font-normal">
+                    {t.audit.colTarget}
+                  </th>
+                  <th scope="col" className="px-3 py-3 text-start font-normal">
+                    {t.audit.colOutcome}
+                  </th>
+                  <th scope="col" className="hidden px-5 py-3 text-end font-normal xl:table-cell">
+                    #
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -119,10 +163,14 @@ function Content() {
                       </td>
                       <td className="px-3 py-3">
                         <span className="block font-medium">{t.roles[r.role] ?? r.role}</span>
-                        <span dir="ltr" className="block text-xs text-ink-faint">{r.user_id}</span>
+                        <span dir="ltr" className="block text-xs text-ink-faint">
+                          {r.user_id}
+                        </span>
                       </td>
                       <td className="px-3 py-3">{action(r.action)}</td>
-                      <td className="max-w-[18rem] truncate px-3 py-2.5 text-xs text-ink-soft" title={r.target}>{target(r.target)}</td>
+                      <td className="max-w-[18rem] truncate px-3 py-2.5 text-xs text-ink-soft" title={r.target}>
+                        {target(r.target)}
+                      </td>
                       <td className="whitespace-nowrap px-3 py-3">
                         <span className={o === "ok" ? "text-ink-soft" : o === "denied" ? "font-semibold text-alert" : "font-semibold text-amber-ink"}>
                           {t.audit[o]}

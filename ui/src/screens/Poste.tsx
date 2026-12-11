@@ -1,5 +1,7 @@
 "use client";
 
+import { Tab, Tabs } from "@/components/Tabs";
+
 import { useEffect, useState } from "react";
 import { api, gateway, type GatewayStatus, type Member, type Metric } from "@/api/client";
 import { opLabel } from "@/i18n/operations";
@@ -7,7 +9,7 @@ import { peerReachable, STALE_AFTER_S, useNodeStatus } from "@/api/useNodeStatus
 import type { NodeStatus } from "@/api/types";
 import { usePoll } from "@/api/usePoll";
 import AppShell from "@/components/AppShell";
-import { Lamp, LoadState, PageHeader, Section, Tag } from "@/components/ui";
+import { Lamp, LoadState, PageHeader, Tag } from "@/components/ui";
 import { fill, useI18n } from "@/i18n";
 import { useFormat } from "@/i18n/format";
 import { deptName, hospitalName } from "@/i18n/places";
@@ -123,12 +125,11 @@ const SCENARIOS: Record<string, { fr: [string, string]; ar: [string, string] }> 
   },
 };
 
-function Fact({ label, value, help, tone }: { label: string; value: string; help: string; tone?: "warn" }) {
+function Fact({ label, value, tone }: { label: string; value: string; tone?: "warn" }) {
   return (
     <div className="bg-white px-4 py-3.5">
       <dt className="text-xs text-ink-soft">{label}</dt>
       <dd dir="ltr" className={`num mt-0.5 truncate text-start text-lg font-semibold ${tone === "warn" ? "text-amber-ink" : ""}`}>{value}</dd>
-      <dd className="mt-0.5 text-xs text-ink-soft">{help}</dd>
     </div>
   );
 }
@@ -149,7 +150,7 @@ function Content() {
 
   return (
     <>
-      <PageHeader title={t.net.title} intro={t.net.intro}
+      <PageHeader title={t.net.title}
         aside={
           <p className="flex items-center gap-2 text-sm font-medium" aria-live="polite">
             <Lamp state={someDown ? "offline" : state} />
@@ -161,13 +162,8 @@ function Content() {
       {!s && state === "unreachable" && <LoadState error={new Error()} loading={false} />}
 
       {s && (
-        <div className="flex flex-col gap-10">
-          {/* ---------------- inside the hospital */}
-          <section aria-labelledby="inside-t">
-            <div className="mb-3">
-              <h2 id="inside-t" className="text-base font-semibold">{t.net.inside}</h2>
-              <p className="text-sm text-ink-soft">{t.net.insideHelp}</p>
-            </div>
+        <Tabs label={t.net.title}>
+          <Tab id="inside" label={t.net.inside}>
             <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
               <div className="rounded-lg bg-white p-4 shadow-panel">
                 <LanMap s={s} />
@@ -209,19 +205,13 @@ function Content() {
               </div>
             </div>
             <dl className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-lg bg-line shadow-panel lg:grid-cols-4">
-              <Fact label={t.poste.events} value={fmt.num(s.events)} help={t.poste.eventsHelp} />
-              <Fact label={t.poste.fingerprint} value={s.fingerprint ?? "—"} help={t.poste.fingerprintHelp} />
-              <Fact label={t.poste.parked} value={fmt.num(s.parked ?? 0)} help={t.poste.parkedHelp} tone={s.parked ? "warn" : undefined} />
-              <Fact label={t.poste.held} value={fmt.num(s.held ?? 0)} help={t.poste.heldHelp} />
+              <Fact label={t.poste.events} value={fmt.num(s.events)} />
+              <Fact label={t.poste.fingerprint} value={s.fingerprint ?? "—"} />
+              <Fact label={t.poste.parked} value={fmt.num(s.parked ?? 0)} tone={s.parked ? "warn" : undefined} />
+              <Fact label={t.poste.held} value={fmt.num(s.held ?? 0)} />
             </dl>
-          </section>
-
-          {/* ---------------- between hospitals */}
-          <section aria-labelledby="between-t">
-            <div className="mb-3">
-              <h2 id="between-t" className="text-base font-semibold">{t.net.between}</h2>
-              <p className="text-sm text-ink-soft">{t.net.betweenHelp}</p>
-            </div>
+          </Tab>
+          <Tab id="between" label={t.net.between}>
             {own === null && <p className="mb-4 rounded-md bg-amber-tint px-3 py-2.5 text-sm text-amber-ink">{t.net.gwDown}</p>}
             <ul className="grid gap-3 md:grid-cols-3">
               {voting.map(([id, m]) => {
@@ -258,13 +248,13 @@ function Content() {
             {learners.length > 0 && (
               <p className="mt-3 text-xs text-ink-soft">
                 <span className="font-semibold text-ink">{t.net.learners} : </span>
-                {learners.map(([, m]) => m.name.replace(/\s*\(synthetic\)/, "")).join(t.listSep)}. {t.net.learnersHelp}
+                {learners.map(([, m]) => m.name.replace(/\s*\(synthetic\)/, "")).join(t.listSep)}
               </p>
             )}
-          </section>
+          </Tab>
 
           {latest.length > 0 && (
-            <Section id="proofs" title={t.net.proofs} count={latest.length} help={t.net.proofsHelp}>
+            <Tab sheet id="proofs" label={t.net.proofs} count={latest.length}>
               <table className="w-full text-sm">
                 <thead className="border-b border-line text-xs text-ink-soft">
                   <tr>
@@ -283,11 +273,11 @@ function Content() {
                   ))}
                 </tbody>
               </table>
-            </Section>
+            </Tab>
           )}
 
           {parked.data && parked.data.items.length > 0 && (
-            <Section id="parked" title={t.poste.parkedList} count={parked.data.items.length} tone="warn">
+            <Tab sheet id="parked" label={t.poste.parkedList} count={parked.data.items.length} tone="warn">
               <ul className="divide-y divide-line">
                 {parked.data.items.map((ev, i) => (
                   <li key={ev.event_id ?? i} className="px-4 py-2.5 text-sm">
@@ -295,9 +285,9 @@ function Content() {
                   </li>
                 ))}
               </ul>
-            </Section>
+            </Tab>
           )}
-        </div>
+        </Tabs>
       )}
     </>
   );

@@ -16,7 +16,7 @@ export default function DemoAccounts({
     (a, b) => Number(ROLE_DEPARTMENT[b.role] === here) - Number(ROLE_DEPARTMENT[a.role] === here),
   );
   return (
-    <details className="group mt-4 rounded-lg border border-dashed border-rule/60">
+    <details className="group rounded-lg border border-dashed border-rule/60 lg:self-start">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm font-semibold hover:bg-white/60 [&::-webkit-details-marker]:hidden">
         <span>
           {t.login.demoShow}

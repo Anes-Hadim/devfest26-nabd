@@ -1,5 +1,7 @@
 "use client";
 
+import { Tab, Tabs } from "@/components/Tabs";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, Unreachable } from "@/api/client";
 import { displayName, refId, type PatientRes } from "@/api/fhir";
@@ -22,16 +24,10 @@ import { useAge } from "@/screens/Worklist";
 type L = { fr: string; ar: string };
 const S = {
   title: { fr: "Au lit du patient", ar: "بجانب سرير المريض" },
-  intro: {
-    fr: "Pour la tablette de soins. Chaque saisie est d'abord gardée sur la tablette, puis envoyée au poste du service : une coupure du Wi-Fi ne fait rien perdre.",
-    ar: "للوحة العلاج. تحفظ كل إدخال أولا على اللوحة ثم يرسل إلى جهاز المصلحة: انقطاع الواي فاي لا يضيع شيئا.",
-  },
   scan: { fr: "Scanner le bracelet, ou taper un nom", ar: "امسح السوار أو اكتب اسما" },
-  scanHelp: { fr: "Un lecteur de bracelet tape le n° de dossier ici, puis Entrée.", ar: "قارئ السوار يكتب رقم الملف هنا ثم Entrée." },
   patients: { fr: "Patients du service", ar: "مرضى المصلحة" },
   noPatients: { fr: "Aucun patient pris en charge par ce service.", ar: "لا مريض تتكفل به هذه المصلحة." },
   cached: { fr: "Liste gardée sur la tablette ({t})", ar: "قائمة محفوظة على اللوحة ({t})" },
-  pick: { fr: "Choisissez un patient, ou scannez son bracelet.", ar: "اختاروا مريضا أو امسحوا سواره." },
   bed: { fr: "Lit {b}", ar: "السرير {b}" },
   vitals: { fr: "Constantes", ar: "العلامات الحيوية" },
   tapToEnter: { fr: "Toucher pour saisir", ar: "المس للإدخال" },
@@ -46,13 +42,13 @@ const S = {
   note: { fr: "Note de soins", ar: "ملاحظة علاج" },
   notePh: { fr: "Par exemple : patient calme, douleur 3/10, perfusion en place.", ar: "مثلا: المريض هادئ، الألم 3/10، التسريب في مكانه." },
   saveNote: { fr: "Enregistrer la note", ar: "تسجيل الملاحظة" },
-  recent: { fr: "Saisies de ce patient sur cette tablette", ar: "إدخالات هذا المريض على هذه اللوحة" },
+  recent: { fr: "Saisies récentes", ar: "الإدخالات الأخيرة" },
   noRecent: { fr: "Rien saisi pour ce patient depuis cette tablette.", ar: "لا شيء أدخل لهذا المريض من هذه اللوحة." },
   stPending: { fr: "Gardée sur la tablette", ar: "محفوظ على اللوحة" },
   stSent: { fr: "Enregistrée au poste", ar: "مسجل في الجهاز" },
   stFailed: { fr: "Refusée", ar: "مرفوض" },
   dismiss: { fr: "Retirer", ar: "إزالة" },
-  syncOk: { fr: "Tout est enregistré sur le poste du service.", ar: "كل شيء مسجل في جهاز المصلحة." },
+  syncOk: { fr: "Synchronisé", ar: "تمت المزامنة" },
   syncSending: { fr: "Envoi de {n} saisie(s) au poste…", ar: "جار إرسال {n} إدخال إلى الجهاز…" },
   syncOffline: { fr: "Wi-Fi perdu : {n} saisie(s) gardée(s) sur cette tablette. Elles partiront seules au retour du réseau.", ar: "انقطع الواي فاي: {n} إدخال محفوظ على هذه اللوحة. سترسل تلقائيا عند عودة الشبكة." },
   syncOfflineEmpty: { fr: "Wi-Fi perdu : vous pouvez continuer, les saisies sont gardées sur la tablette.", ar: "انقطع الواي فاي: يمكنكم المواصلة، تحفظ الإدخالات على اللوحة." },
@@ -234,7 +230,7 @@ export default function Bedside() {
 
   return (
     <AppShell>
-      <PageHeader eyebrow={dept ? deptName(dept, lang) : undefined} title={tr("title")} intro={tr("intro")} />
+      <PageHeader eyebrow={dept ? deptName(dept, lang) : undefined} title={tr("title")} />
 
       {/* what happens to the entries: the one thing a nurse must trust */}
       <div
@@ -259,10 +255,10 @@ export default function Bedside() {
         {pending > 0 && <span className="num ms-auto rounded-full bg-white/70 px-2 py-0.5 text-xs font-semibold">{pending}</span>}
       </div>
 
-      <div className="grid gap-6 md:grid-cols-[17rem_minmax(0,1fr)] lg:grid-cols-[19rem_minmax(0,1fr)]">
+      <div className={current ? "grid gap-6 md:grid-cols-[17rem_minmax(0,1fr)] lg:grid-cols-[19rem_minmax(0,1fr)]" : ""}>
         {/* ---------------------------------------------------------------- patients */}
-        <div className="min-w-0">
-          <form
+        <div className={current ? "hidden min-w-0 md:block" : "min-w-0"}>
+          <form className="max-w-lg"
             onSubmit={(e) => {
               e.preventDefault();
               const hit = (ward.data ?? []).find((p) => p.id === q.trim()) ?? (list.length === 1 ? list[0] : null);
@@ -278,7 +274,6 @@ export default function Bedside() {
               <input id="scan" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" enterKeyHint="search"
                 className="h-12 w-full rounded-lg border border-rule bg-white ps-11 pe-3 text-base outline-none focus:border-sign" />
             </div>
-            <p className="mt-1 text-xs text-ink-soft">{tr("scanHelp")}</p>
           </form>
 
           <h2 className="mb-2 mt-5 flex items-center justify-between text-sm font-semibold">
@@ -290,7 +285,7 @@ export default function Bedside() {
           ) : list.length === 0 ? (
             <Empty>{tr("noPatients")}</Empty>
           ) : (
-            <ul className="space-y-2">
+            <ul className={current ? "space-y-2" : "grid gap-2 sm:grid-cols-2 xl:grid-cols-3"}>
               {list.map((p) => {
                 const on = p.id === sel;
                 const waiting = queue.filter((x) => x.patient === p.id && x.state === "pending").length;
@@ -326,12 +321,11 @@ export default function Bedside() {
         </div>
 
         {/* ---------------------------------------------------------------- the patient */}
-        <div className="min-w-0">
-          {!current ? (
-            <div className="grid min-h-64 place-items-center rounded-lg border border-dashed border-rule/60 px-6 text-center text-base text-ink-soft">
-              {tr("pick")}
-            </div>
-          ) : (
+        {current && (
+          <div className="min-w-0">
+            <button type="button" onClick={() => setSel(null)} className="mb-3 inline-flex min-h-10 items-center gap-2 text-sm font-medium text-sign md:hidden">
+              <span aria-hidden>{lang === "fr" ? "←" : "→"}</span> {tr("patients")}
+            </button>
             <PatientPanel
               key={current.id}
               p={current}
@@ -345,8 +339,8 @@ export default function Bedside() {
               may={may}
               tr={tr}
             />
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </AppShell>
   );
@@ -371,124 +365,160 @@ function PatientPanel({ p, dept, scope, pools, grants, queue, add, dismiss, may,
     return mine.find((g) => (pools.find((x) => x.pool_id === g.pool_id)?.label ?? g.pool_id).toLowerCase().includes(word));
   };
   // what this tablet already gave, so the button turns into a time even before the node answers
-  const givenAt = (ref: string) => queue.filter((x) => x.type === "medication.administered" && (x.resource.request as { reference?: string } | undefined)?.reference === ref && x.state !== "failed").at(-1)?.at;
-  const lastVital = (code: string) => queue.filter((x) => x.type === "vitals.recorded" && (x.resource.code as { text?: string }).text === code && x.state !== "failed").at(-1);
+  const givenAt = (ref: string) =>
+    queue
+      .filter((x) => x.type === "medication.administered" && (x.resource.request as { reference?: string } | undefined)?.reference === ref && x.state !== "failed")
+      .at(-1)?.at;
+  const lastVital = (code: string) =>
+    queue.filter((x) => x.type === "vitals.recorded" && (x.resource.code as { text?: string }).text === code && x.state !== "failed").at(-1);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-4">
       <div className="rounded-lg bg-white px-5 py-4 shadow-panel">
         <p className="text-2xl font-semibold tracking-[-0.012em]">{p.name}</p>
         <p className="mt-0.5 text-sm text-ink-soft">
           {p.sexAge}
           {p.bed && <> · {tr("bed", { b: p.bed })}</>}
-          <span className="num ms-2 text-xs text-ink-faint" dir="ltr">{p.id}</span>
+          <span className="num ms-2 text-xs text-ink-faint" dir="ltr">
+            {p.id}
+          </span>
         </p>
       </div>
 
-      {may("vitals.recorded") && (
-        <section aria-labelledby="bs-vitals">
-          <h2 id="bs-vitals" className="mb-2.5 text-sm font-semibold">{tr("vitals")}</h2>
-          <ul className="grid grid-cols-2 gap-2.5 lg:grid-cols-3 xl:grid-cols-4">
-            {VITALS.map((v) => (
-              <VitalTile
-                key={v.code}
-                v={v}
-                last={lastVital(v.code)}
-                tr={tr}
-                onSave={(n) =>
-                  add({
-                    type: "vitals.recorded", patient: p.id, what: `${v.label[lang]} ${n} ${v.unit}`,
-                    resource: { subject, code: { text: v.code }, valueQuantity: { value: n, unit: v.unit }, ...enc }, body: {},
-                  })
-                }
-              />
-            ))}
-          </ul>
-        </section>
-      )}
+      <Tabs label={p.name}>
+        {may("vitals.recorded") && (
+          <Tab id="vitals" label={tr("vitals")}>
+            <ul className="grid grid-cols-2 gap-2.5 lg:grid-cols-3 xl:grid-cols-4">
+              {VITALS.map((v) => (
+                <VitalTile
+                  key={v.code}
+                  v={v}
+                  last={lastVital(v.code)}
+                  tr={tr}
+                  onSave={(n) =>
+                    add({
+                      type: "vitals.recorded",
+                      patient: p.id,
+                      what: `${v.label[lang]} ${n} ${v.unit}`,
+                      resource: { subject, code: { text: v.code }, valueQuantity: { value: n, unit: v.unit }, ...enc },
+                      body: {},
+                    })
+                  }
+                />
+              ))}
+            </ul>
+          </Tab>
+        )}
 
-      {may("medication.administered") && (
-        <section aria-labelledby="bs-meds">
-          <h2 id="bs-meds" className="mb-2.5 text-sm font-semibold">{tr("meds")}</h2>
-          {rx.length === 0 ? (
-            <Empty>{tr("noMeds")}</Empty>
+        {may("medication.administered") && (
+          <Tab id="meds" label={tr("meds")} count={rx.length}>
+            {rx.length === 0 ? (
+              <Empty>{tr("noMeds")}</Empty>
+            ) : (
+              <ul className="divide-y divide-line overflow-hidden rounded-lg bg-white shadow-panel">
+                {rx.map((o) => {
+                  const what = o.order.what ?? "";
+                  const g = grantFor(what);
+                  const at = givenAt(o.order.ref);
+                  return (
+                    <li key={o.order.ref} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4">
+                      <div className="min-w-0">
+                        <p className="text-lg font-semibold">{term(what, lang)}</p>
+                        <p className="text-sm text-ink-soft">
+                          {fill(t.work.orderedBy, { dept: deptName(o.order.ordered_by, lang) })}
+                          {g && <> · {tr("left", { n: g.remaining })}</>}
+                        </p>
+                        {!g && <p className="mt-1 text-sm text-amber-ink">{tr("noStock")}</p>}
+                      </div>
+                      {at ? (
+                        <span className="inline-flex h-12 items-center gap-2 rounded-lg bg-sign-tint px-4 text-base font-semibold text-sign">
+                          <IconCheck size={18} /> {tr("given", { t: fmt.time(at) })}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!g}
+                          onClick={() =>
+                            g &&
+                            add({
+                              type: "medication.administered",
+                              patient: p.id,
+                              what: `${term(what, lang)}`,
+                              resource: {
+                                subject,
+                                medicationCodeableConcept: { text: pools.find((x) => x.pool_id === g.pool_id)?.label ?? what },
+                                status: "completed",
+                                request: { reference: o.order.ref },
+                              },
+                              body: { grant_id: g.grant_id, quantity: 1 },
+                            })
+                          }
+                          className="inline-flex h-12 min-w-32 items-center justify-center gap-2 rounded-lg bg-sign px-5 text-base font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] transition-[background-color,transform] duration-150 hover:bg-sign-deep active:scale-[0.97] disabled:opacity-40"
+                        >
+                          <IconCheck size={18} /> {tr("give")}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Tab>
+        )}
+
+        {may("note.added") && (
+          <Tab id="note" label={tr("note")}>
+            <NoteBox
+              tr={tr}
+              onSave={(text) =>
+                add({
+                  type: "note.added",
+                  patient: p.id,
+                  what: text.length > 60 ? `${text.slice(0, 57)}…` : text,
+                  resource: { subject, payload: [{ contentString: text }], ...enc },
+                  body: {},
+                })
+              }
+            />
+          </Tab>
+        )}
+
+        <Tab id="recent" label={tr("recent")} count={queue.length} tone={queue.some((x) => x.state === "failed") ? "alert" : undefined}>
+          {queue.length === 0 ? (
+            <Empty>{tr("noRecent")}</Empty>
           ) : (
             <ul className="divide-y divide-line overflow-hidden rounded-lg bg-white shadow-panel">
-              {rx.map((o) => {
-                const what = o.order.what ?? "";
-                const g = grantFor(what);
-                const at = givenAt(o.order.ref);
-                return (
-                  <li key={o.order.ref} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4">
-                    <div className="min-w-0">
-                      <p className="text-lg font-semibold">{term(what, lang)}</p>
-                      <p className="text-sm text-ink-soft">
-                        {fill(t.work.orderedBy, { dept: deptName(o.order.ordered_by, lang) })}
-                        {g && <> · {tr("left", { n: g.remaining })}</>}
-                      </p>
-                      {!g && <p className="mt-1 text-sm text-amber-ink">{tr("noStock")}</p>}
-                    </div>
-                    {at ? (
-                      <span className="inline-flex h-12 items-center gap-2 rounded-lg bg-sign-tint px-4 text-base font-semibold text-sign">
-                        <IconCheck size={18} /> {tr("given", { t: fmt.time(at) })}
-                      </span>
+              {[...queue].reverse().map((x) => (
+                <li key={x.id} className="arrive px-5 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="min-w-0 text-base">
+                      <span className="num me-3 text-sm text-ink-soft">{fmt.time(x.at)}</span>
+                      {x.what}
+                    </p>
+                    {x.state === "sent" ? (
+                      <Tag tone="ok">
+                        <IconCheck size={12} /> {tr("stSent")}
+                      </Tag>
+                    ) : x.state === "pending" ? (
+                      <Tag tone="warn">
+                        <IconClock size={12} /> {tr("stPending")}
+                      </Tag>
                     ) : (
-                      <button
-                        type="button"
-                        disabled={!g}
-                        onClick={() =>
-                          g &&
-                          add({
-                            type: "medication.administered", patient: p.id, what: `${term(what, lang)}`,
-                            resource: { subject, medicationCodeableConcept: { text: pools.find((x) => x.pool_id === g.pool_id)?.label ?? what }, status: "completed", request: { reference: o.order.ref } },
-                            body: { grant_id: g.grant_id, quantity: 1 },
-                          })
-                        }
-                        className="inline-flex h-12 min-w-32 items-center justify-center gap-2 rounded-lg bg-sign px-5 text-base font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] transition-[background-color,transform] duration-150 hover:bg-sign-deep active:scale-[0.97] disabled:opacity-40"
-                      >
-                        <IconCheck size={18} /> {tr("give")}
-                      </button>
+                      <span className="flex items-center gap-2">
+                        <Tag tone="alert">{tr("stFailed")}</Tag>
+                        <Button size="sm" variant="quiet" onClick={() => dismiss(x.id)}>
+                          {tr("dismiss")}
+                        </Button>
+                      </span>
                     )}
-                  </li>
-                );
-              })}
+                  </div>
+                  {x.error && <p className="mt-1 text-sm text-alert">{x.error}</p>}
+                </li>
+              ))}
             </ul>
           )}
-        </section>
-      )}
-
-      {may("note.added") && <NoteBox tr={tr} onSave={(text) => add({ type: "note.added", patient: p.id, what: text.length > 60 ? `${text.slice(0, 57)}…` : text, resource: { subject, payload: [{ contentString: text }], ...enc }, body: {} })} />}
-
-      <section aria-labelledby="bs-recent">
-        <h2 id="bs-recent" className="mb-2.5 text-sm font-semibold">{tr("recent")}</h2>
-        {queue.length === 0 ? (
-          <Empty>{tr("noRecent")}</Empty>
-        ) : (
-          <ul className="divide-y divide-line overflow-hidden rounded-lg bg-white shadow-panel">
-            {[...queue].reverse().map((x) => (
-              <li key={x.id} className="arrive px-5 py-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="min-w-0 text-base">
-                    <span className="num me-3 text-sm text-ink-soft">{fmt.time(x.at)}</span>
-                    {x.what}
-                  </p>
-                  {x.state === "sent" ? (
-                    <Tag tone="ok"><IconCheck size={12} /> {tr("stSent")}</Tag>
-                  ) : x.state === "pending" ? (
-                    <Tag tone="warn"><IconClock size={12} /> {tr("stPending")}</Tag>
-                  ) : (
-                    <span className="flex items-center gap-2">
-                      <Tag tone="alert">{tr("stFailed")}</Tag>
-                      <Button size="sm" variant="quiet" onClick={() => dismiss(x.id)}>{tr("dismiss")}</Button>
-                    </span>
-                  )}
-                </div>
-                {x.error && <p className="mt-1 text-sm text-alert">{x.error}</p>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+        </Tab>
+      </Tabs>
     </div>
   );
 }
@@ -580,7 +610,7 @@ function NoteBox({ onSave, tr }: { onSave: (text: string) => void; tr: (k: Key, 
   const [text, setText] = useState("");
   return (
     <section aria-labelledby="bs-note">
-      <h2 id="bs-note" className="mb-2.5 text-sm font-semibold">
+      <h2 id="bs-note" className="sr-only">
         <label htmlFor="bs-note-text">{tr("note")}</label>
       </h2>
       <textarea id="bs-note-text" value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder={tr("notePh")}

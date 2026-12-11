@@ -1,5 +1,7 @@
 "use client";
 
+import { Tab, Tabs } from "@/components/Tabs";
+
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { gateway, nodeStatusAt, shared, type GatewayStatus, type LogEntry } from "@/api/client";
@@ -10,7 +12,7 @@ import { linkState, peerReachable, type LinkState } from "@/api/useNodeStatus";
 import type { NodeStatus } from "@/api/types";
 import AppShell from "@/components/AppShell";
 import { IconPlay } from "@/components/icons";
-import { Lamp, PageHeader, Section, Tag } from "@/components/ui";
+import { Lamp, PageHeader, Tag } from "@/components/ui";
 import { DEMO } from "@/demo";
 import { useI18n } from "@/i18n";
 import { useFormat } from "@/i18n/format";
@@ -20,10 +22,6 @@ type L = { fr: string; ar: string };
 const S = {
   title: { fr: "Supervision du réseau", ar: "مراقبة الشبكة" },
   eyebrow: { fr: "Tous les hôpitaux, en direct", ar: "كل المستشفيات، مباشرة" },
-  intro: {
-    fr: "Chaque poste de service et chaque passerelle, relus toutes les deux secondes. Un service coupé continue de travailler seul ; ses barres d'activité le montrent.",
-    ar: "كل جهاز مصلحة وكل بوابة، يعاد قراءتها كل ثانيتين. المصلحة المنقطعة تواصل العمل وحدها، وأشرطة نشاطها تبين ذلك.",
-  },
   summary: { fr: "{up} services sur {all} répondent · {gw} passerelles sur {gwAll} · journal commun : {h} entrées", ar: "{up} مصلحة من {all} تستجيب · {gw} بوابة من {gwAll} · السجل المشترك: {h} مدخل" },
   quorumOk: { fr: "majorité atteinte", ar: "الأغلبية متوفرة" },
   quorumKo: { fr: "pas de majorité : les décisions communes attendent", ar: "لا أغلبية: القرارات المشتركة تنتظر" },
@@ -43,7 +41,6 @@ const S = {
   held: { fr: "{n} en attente d'accord", ar: "{n} في انتظار موافقة" },
   activity: { fr: "Activité, une barre toutes les 2 s", ar: "النشاط، شريط كل ثانيتين" },
   log: { fr: "Journal commun des hôpitaux", ar: "السجل المشترك للمستشفيات" },
-  logHelp: { fr: "Chaque décision partagée, dans l'ordre, enchaînée par empreinte : rien ne peut être réécrit.", ar: "كل قرار مشترك بالترتيب، مسلسل بالبصمة: لا يمكن إعادة كتابة شيء." },
   logDown: { fr: "Journal illisible : la passerelle de cet hôpital ne répond pas.", ar: "السجل غير مقروء: بوابة هذا المستشفى لا تستجيب." },
   demo: { fr: "Provoquer une panne", ar: "إحداث عطل" },
   thisPc: { fr: "ce poste", ar: "هذا الجهاز" },
@@ -130,7 +127,7 @@ export default function Mission() {
       <PageHeader
         eyebrow={tr("eyebrow")}
         title={tr("title")}
-        intro={tr("intro")}
+
         aside={
           DEMO && (
             <Link href="/demo/" className="inline-flex h-9 items-center gap-1.5 rounded-md bg-white px-3.5 text-sm font-medium shadow-panel hover:bg-hover">
@@ -155,21 +152,20 @@ export default function Mission() {
         )}
       </p>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <Tabs label={tr("title")} initial={me?.hospital}>
         {hospitals.map((h) => (
-          <HospitalColumn key={h} h={h} gw={gws[h]} nodes={NODES.filter((n) => n.hospital === h)} live={nodes} me={me} tr={tr} />
+          <Tab key={h} id={h} label={hospitalName(h, lang)}>
+            <HospitalColumn h={h} gw={gws[h]} nodes={NODES.filter((n) => n.hospital === h)} live={nodes} me={me} tr={tr} />
+          </Tab>
         ))}
-      </div>
-
-      <div className="mt-10">
-        <Section title={tr("log")} help={tr("logHelp")} count={log.data?.height}>
+        <Tab id="log" label={tr("log")} count={log.data?.height} sheet>
           {log.error && !log.data ? (
             <p className="px-5 py-4 text-sm text-amber-ink">{tr("logDown")}</p>
           ) : (
             <LogList items={log.data?.items ?? []} tr={tr} />
           )}
-        </Section>
-      </div>
+        </Tab>
+      </Tabs>
     </AppShell>
   );
 }
@@ -205,7 +201,7 @@ function HospitalColumn({ h, gw, nodes, live, me, tr }: {
         </div>
         {gw && gw.outbox_pending > 0 && <p className="mt-2 text-xs font-semibold text-amber-ink">{tr("outbox", { n: gw.outbox_pending })}</p>}
       </header>
-      <ul className="divide-y divide-line">
+      <ul className="grid gap-px bg-line sm:grid-cols-2 xl:grid-cols-3 [&>li]:bg-white">
         {nodes.map((n) => <DeptRow key={n.url} n={n} live={live[n.url]} mine={me?.url === n.url} tr={tr} />)}
       </ul>
     </section>

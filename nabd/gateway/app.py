@@ -74,13 +74,19 @@ def create_app(gw: Gateway | None = None) -> FastAPI:
     def publish(payload: dict, u: dict = Depends(user)):
         """Share a FHIR resource/Bundle directly (the bridge does this for referrals).
         `summary` is stored in the shared index in clear: keep it a neutral label
-        (e.g. "Discharge prescription"), never clinical detail."""
+        (e.g. "Discharge prescription"), never clinical detail. Corrections can
+        specify the parent_version the editor saw before going offline."""
         if u["role"] not in ("er_physician", "ward_physician", "surgeon", "lab_biologist", "radiologist", "gateway"):
             raise HTTPException(403, "role may not publish")
+        parent = payload.get("parent_version")
+        if parent is not None:
+            rec = gw.state.records.get(payload.get("record_id"))
+            if type(parent) is not int or not rec or str(parent) not in rec["versions"]:
+                raise HTTPException(422, "unknown parent version")
         author = {"user_id": u["user_id"], "role": u["role"]}
         gpid = payload.get("gpid") or gw.gpid_for(payload["local_patient"], payload.get("match_keys", []), author)
         return gw.publish(payload["document"], gpid, payload["policy"], author, payload.get("summary", ""),
-                          record_id=payload.get("record_id"))
+                          record_id=payload.get("record_id"), parent_version=parent)
 
     @app.post("/access")
     def access(payload: dict, u: dict = Depends(user)):

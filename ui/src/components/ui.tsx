@@ -26,13 +26,12 @@ export function Lamp({ state, className = "" }: { state: LinkState; className?: 
   return <span aria-hidden className={`lamp inline-block size-2.5 shrink-0 rounded-full ${LAMP[state]} ${className}`} />;
 }
 
-export function PageHeader({ title, intro, aside, eyebrow }: { title: string; intro?: string; aside?: ReactNode; eyebrow?: ReactNode }) {
+export function PageHeader({ title, aside, eyebrow }: { title: string; aside?: ReactNode; eyebrow?: ReactNode }) {
   return (
-    <header className="mb-7 flex flex-wrap items-end justify-between gap-x-8 gap-y-4 border-b border-line pb-5">
+    <header className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div className="min-w-0 max-w-[64ch]">
         {eyebrow && <p className="eyebrow mb-1.5">{eyebrow}</p>}
         <h1 className="text-2xl font-semibold tracking-[-0.012em]">{title}</h1>
-        {intro && <p className="mt-1 text-base text-ink-soft">{intro}</p>}
       </div>
       {aside}
     </header>
@@ -43,7 +42,6 @@ export function PageHeader({ title, intro, aside, eyebrow }: { title: string; in
 export function Section({
   title,
   count,
-  help,
   children,
   sheet = true,
   action,
@@ -52,7 +50,6 @@ export function Section({
 }: {
   title: string;
   count?: number;
-  help?: string;
   children: ReactNode;
   sheet?: boolean;
   action?: ReactNode;
@@ -64,7 +61,7 @@ export function Section({
     tone === "alert" && count ? "bg-alert text-white" : tone === "warn" && count ? "bg-amber-tint text-amber-ink" : "bg-line/70 text-ink-soft";
   return (
     <section aria-labelledby={hid} className="min-w-0">
-      <div className="mb-2.5 flex min-h-7 items-center justify-between gap-4">
+      <div className="mb-2.5 flex min-h-7 flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h2 id={hid} className="flex items-center gap-2 text-sm font-semibold text-ink">
           {title}
           {count !== undefined && (
@@ -73,7 +70,6 @@ export function Section({
         </h2>
         {action}
       </div>
-      {help && <p className="-mt-1 mb-3 max-w-[68ch] text-sm text-ink-soft">{help}</p>}
       {/* an empty list is a quiet dashed line, not a white box with nothing in it */}
       {sheet && count !== 0 ? <div className="overflow-hidden rounded-lg bg-white shadow-panel">{children}</div> : children}
     </section>
@@ -269,14 +265,14 @@ export function OrderRow({
         </div>
       </div>
       <div className="self-center">
-        <OrderTrack steps={o.progress} />
-        <p className="mt-1.5 text-xs">
+        {o.progress.length > 1 && <OrderTrack steps={o.progress} />}
+        {(o.done || (!action && o.progress.length <= 1)) && <p className="mt-1.5 text-xs">
           {o.done ? (
             <span className="inline-flex items-center gap-1 font-semibold text-sign"><IconCheck size={13} /> {t.work.done}</span>
           ) : (
             o.next_step && <span className="text-ink-soft">{fill(t.work.next, { step: stepLabel(o.next_step, lang) })}</span>
           )}
-        </p>
+        </p>}
         {action && (
           <button type="button" onClick={() => openAction({ type: action, patient: o.order.patient, order: o.order.ref })}
             className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-md bg-sign px-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-sign-deep">

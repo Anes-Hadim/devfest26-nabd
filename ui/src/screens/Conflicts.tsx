@@ -7,9 +7,10 @@ import { hlcMs } from "@/api/fhir";
 import { usePoll } from "@/api/usePoll";
 import { useNodeStatus } from "@/api/useNodeStatus";
 import { useAuth } from "@/auth/AuthContext";
+import { Tab, Tabs } from "@/components/Tabs";
 import AppShell from "@/components/AppShell";
 import { IconAlert, IconCheck, IconSearch } from "@/components/icons";
-import { Button, Empty, LoadState, PageHeader, Section, Tag } from "@/components/ui";
+import { Button, Empty, LoadState, PageHeader, Tag } from "@/components/ui";
 import { useI18n } from "@/i18n";
 import { useFormat } from "@/i18n/format";
 import { hospitalName } from "@/i18n/places";
@@ -17,21 +18,11 @@ import { hospitalName } from "@/i18n/places";
 type L = { fr: string; ar: string };
 const S = {
   title: { fr: "Conflits à trancher", ar: "تعارضات للحسم" },
-  intro: {
-    fr: "Quand des hôpitaux sont coupés les uns des autres, chacun continue de travailler. Au retour du réseau, deux cas demandent une décision humaine : rien n'est fusionné ni écrasé automatiquement.",
-    ar: "عندما تنقطع المستشفيات عن بعضها يواصل كل منها العمل. عند عودة الشبكة تحتاج حالتان إلى قرار بشري: لا يدمج شيء ولا يمحى تلقائيا.",
-  },
+  identityTab: { fr: "Identités", ar: "الهويات" },
+  recordTab: { fr: "Versions de dossiers", ar: "نسخ الملفات" },
   identity: { fr: "Même personne enregistrée deux fois", ar: "نفس الشخص مسجل مرتين" },
-  identityHelp: {
-    fr: "Deux hôpitaux ont enregistré un patient avec les mêmes identifiants alors qu'ils ne se voyaient pas. Vérifiez puis réunissez les deux fiches : tous les dossiers suivront la fiche gardée.",
-    ar: "سجل مستشفيان مريضا بنفس المعرفات بينما كانا منقطعين. تحققوا ثم وحدوا البطاقتين: تتبع كل الملفات البطاقة المحتفظ بها.",
-  },
   record: { fr: "Deux versions d'un même dossier", ar: "نسختان من نفس الملف" },
-  recordHelp: {
-    fr: "Une correction a été écrite hors ligne à partir d'une version qui n'était plus la dernière. Les deux versions sont gardées ; l'hôpital propriétaire du dossier choisit celle qui fait foi.",
-    ar: "كتب تصحيح دون اتصال انطلاقا من نسخة لم تعد الأخيرة. تحفظ النسختان، والمستشفى المالك للملف يختار المعتمدة.",
-  },
-  none: { fr: "Aucun patient enregistré en double. Les doublons apparaissent ici après une coupure entre hôpitaux.", ar: "لا يوجد مريض مسجل مرتين. تظهر الازدواجيات هنا بعد انقطاع بين المستشفيات." },
+  none: { fr: "Aucun doublon à vérifier.", ar: "لا ملفات مكررة للمراجعة." },
   noneRecord: { fr: "Aucun dossier en double version.", ar: "لا يوجد ملف بنسختين." },
   card: { fr: "Fiche {n}", ar: "البطاقة {n}" },
   records: { fr: "{n} dossier(s) partagé(s)", ar: "{n} ملف(ات) مشتركة" },
@@ -44,8 +35,8 @@ const S = {
   merging: { fr: "Enregistrement dans le journal commun…", ar: "جار التسجيل في السجل المشترك…" },
   merged: { fr: "Fiches réunies. La décision est inscrite dans le journal commun des hôpitaux.", ar: "تم توحيد البطاقتين. سجل القرار في السجل المشترك للمستشفيات." },
   different: {
-    fr: "Deux personnes différentes ? Ne faites rien : les fiches restent séparées.",
-    ar: "شخصان مختلفان؟ لا تفعلوا شيئا: تبقى البطاقتان منفصلتين.",
+    fr: "Fusionner uniquement si les deux fiches désignent la même personne.",
+    ar: "ادمجوا البطاقتين فقط إذا كانتا لنفس الشخص.",
   },
   onlyAdmission: { fr: "Seul un agent d'admission peut réunir deux fiches.", ar: "وحده عون القبول يمكنه توحيد بطاقتين." },
   raisedBy: { fr: "Signalé par {h}", ar: "أبلغ عنه {h}" },
@@ -60,11 +51,6 @@ const S = {
   noQuorum: { fr: "La majorité des hôpitaux est injoignable : la décision sera enregistrée au retour du réseau.", ar: "أغلبية المستشفيات غير متاحة: سيسجل القرار عند عودة الشبكة." },
   queued: { fr: "Décision gardée : elle sera inscrite dès que la majorité des hôpitaux répond.", ar: "حفظ القرار: سيسجل حالما تستجيب أغلبية المستشفيات." },
   gwDown: { fr: "La passerelle de l'hôpital ne répond pas. Le travail dans les services continue normalement.", ar: "بوابة المستشفى لا تستجيب. يستمر العمل في المصالح بشكل عادي." },
-  how: { fr: "Pourquoi ces conflits existent", ar: "لماذا توجد هذه التعارضات" },
-  howText: {
-    fr: "Un hôpital coupé du réseau ne peut pas savoir ce que les autres ont écrit pendant ce temps. Plutôt que de deviner, Nabd garde les deux versions et vous les montre ici. Chaque décision est signée et inscrite dans le journal commun : on sait qui a tranché, et quand.",
-    ar: "لا يمكن لمستشفى منقطع عن الشبكة معرفة ما كتبه الآخرون خلال ذلك. بدل التخمين، يحتفظ نبض بالنسختين ويعرضهما هنا. كل قرار موقع ومسجل في السجل المشترك: نعرف من حسم ومتى.",
-  },
 } satisfies Record<string, L>;
 type Key = keyof typeof S;
 const fillL = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ""));
@@ -89,38 +75,32 @@ export default function Conflicts() {
 
   return (
     <AppShell>
-      <PageHeader eyebrow={hospitalName(here, lang)} title={tr("title")} intro={tr("intro")} />
+      <PageHeader eyebrow={hospitalName(here, lang)} title={tr("title")} />
       {disputes.error instanceof Unreachable ? (
         <p className="rounded-md bg-amber-tint px-4 py-3 text-sm text-amber-ink">{tr("gwDown")}</p>
       ) : !disputes.data ? (
         <LoadState error={disputes.error} loading={disputes.loading} onRetry={disputes.reload} />
       ) : (
-        <div className="grid gap-x-10 gap-y-10 xl:grid-cols-[minmax(0,1fr)_18rem]">
-          <div className="min-w-0 space-y-10">
-            <Section title={tr("identity")} count={ids.length} tone="warn" help={tr("identityHelp")} sheet={false}>
-              {ids.length === 0 ? (
-                <Empty icon={<IconCheck size={16} />}>{tr("none")}</Empty>
-              ) : (
-                <ul className="space-y-4">
-                  {ids.map((d) => <IdentityConflict key={d.gpids.join("+")} d={d} byRecord={byRecord} onDone={disputes.reload} />)}
-                </ul>
-              )}
-            </Section>
-            <Section title={tr("record")} count={recs.length} tone="warn" help={tr("recordHelp")} sheet={false}>
-              {recs.length === 0 ? (
-                <Empty icon={<IconCheck size={16} />}>{tr("noneRecord")}</Empty>
-              ) : (
-                <ul className="space-y-4">
-                  {recs.map((d) => <RecordConflict key={`${d.record_id}-${d.candidate}`} d={d} here={here} owner={byRecord.get(d.record_id)?.origin} onDone={disputes.reload} />)}
-                </ul>
-              )}
-            </Section>
-          </div>
-          <aside className="h-fit rounded-lg border border-line px-4 py-4 text-sm xl:sticky xl:top-8">
-            <p className="font-semibold">{tr("how")}</p>
-            <p className="mt-1.5 text-ink-soft">{tr("howText")}</p>
-          </aside>
-        </div>
+        <Tabs label={tr("title")} initial={ids.length ? "identity" : "record"}>
+          <Tab id="identity" label={tr("identityTab")} count={ids.length} tone="warn">
+            {ids.length === 0 ? (
+              <Empty icon={<IconCheck size={16} />}>{tr("none")}</Empty>
+            ) : (
+              <ul className="space-y-4">
+                {ids.map((d) => <IdentityConflict key={d.gpids.join("+")} d={d} byRecord={byRecord} onDone={disputes.reload} />)}
+              </ul>
+            )}
+          </Tab>
+          <Tab id="record" label={tr("recordTab")} count={recs.length} tone="warn">
+            {recs.length === 0 ? (
+              <Empty icon={<IconCheck size={16} />}>{tr("noneRecord")}</Empty>
+            ) : (
+              <ul className="space-y-4">
+                {recs.map((d) => <RecordConflict key={`${d.record_id}-${d.candidate}`} d={d} here={here} owner={byRecord.get(d.record_id)?.origin} onDone={disputes.reload} />)}
+              </ul>
+            )}
+          </Tab>
+        </Tabs>
       )}
     </AppShell>
   );
@@ -137,7 +117,7 @@ function IdentityConflict({ d, byRecord, onDone }: { d: Extract<Dispute, { type:
   const fmt = useFormat();
   const { token, user } = useAuth();
   const [cards, setCards] = useState<(Identity | null)[]>([]);
-  const [keep, setKeep] = useState(0);
+  const [choice, setKeep] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const isAdmission = user?.role === "admission_officer";
@@ -151,10 +131,8 @@ function IdentityConflict({ d, byRecord, onDone }: { d: Extract<Dispute, { type:
     };
   }, [token, d.gpids]);
 
-  // keep, by default, the identity with the most records: fewer links to move
-  useEffect(() => {
-    if (cards.length) setKeep(cards.reduce((best, c, i) => ((c?.records.length ?? 0) > (cards[best]?.records.length ?? 0) ? i : best), 0));
-  }, [cards]);
+  // Polling may refresh the recommendations, but must never override a manual choice.
+  const keep = choice ?? cards.reduce((best, c, i) => ((c?.records.length ?? 0) > (cards[best]?.records.length ?? 0) ? i : best), 0);
 
   const merge = async () => {
     if (!token) return;

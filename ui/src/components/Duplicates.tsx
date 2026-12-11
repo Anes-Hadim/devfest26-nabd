@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Tab, Tabs } from "@/components/Tabs";
+
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { api, ApiError } from "@/api/client";
 import { displayName, identifier, maskNin, type PatientRes } from "@/api/fhir";
 import type { Item } from "@/api/types";
 import { usePoll } from "@/api/usePoll";
 import { useAuth } from "@/auth/AuthContext";
-import { Button, Section, Tag } from "@/components/ui";
+import { Button, Tag } from "@/components/ui";
 import { useI18n } from "@/i18n";
 import { useFormat } from "@/i18n/format";
 import { explainRefusal } from "@/i18n/refusals";
@@ -15,10 +17,6 @@ import { hospitalName } from "@/i18n/places";
 
 const S = {
   title: { fr: "Doublons possibles", ar: "ملفات مكررة محتملة" },
-  help: {
-    fr: "Même NIN, ou même nom et même date de naissance. Vérifiez avec le patient, puis choisissez le dossier à garder : l'autre y renvoie et disparaît des listes. Rien n'est effacé.",
-    ar: "نفس الرقم الوطني، أو نفس الاسم وتاريخ الميلاد. تحققوا مع المريض ثم اختاروا الملف الذي يبقى: يحيل الآخر إليه ويختفي من القوائم. لا يمحى شيء.",
-  },
   keep: { fr: "Garder", ar: "الإبقاء" },
   merge: { fr: "Même personne : fusionner", ar: "نفس الشخص: دمج" },
   different: { fr: "Personnes différentes", ar: "أشخاص مختلفون" },
@@ -30,17 +28,18 @@ const S = {
 
 const DISMISSED = "nabd.notDuplicates";
 
-export default function Duplicates({ byId }: { byId: Map<string, Item<PatientRes>> }) {
-  const { lang } = useI18n();
+export default function PatientDirectory({ byId, children }: { byId: Map<string, Item<PatientRes>>; children: ReactNode }) {
+  const { user } = useAuth();
+  const check = user?.role === "admission_officer";
+  const { t, lang } = useI18n();
   const tr = (k: keyof typeof S, v: Record<string, string> = {}) => S[k][lang].replace(/\{(\w+)\}/g, (_, x) => v[x] ?? "");
-  const list = usePoll((tok) => api.duplicates(tok), [], 20000);
+  const list = usePoll(check ? (tok) => api.duplicates(tok) : null, [check], 20000);
   const [dismissed, setDismissed] = useState<string[]>([]);
   useEffect(() => setDismissed(JSON.parse(localStorage.getItem(DISMISSED) ?? "[]")), []);
 
   const groups = (list.data?.candidates ?? [])
     .map((g) => ({ ...g, id: g.patients.join("+") }))
     .filter((g) => !dismissed.includes(g.id) && g.patients.every((p) => byId.has(p)));
-  if (groups.length === 0) return null;
 
   const dismiss = (id: string) => {
     const next = [...dismissed, id];
@@ -49,13 +48,20 @@ export default function Duplicates({ byId }: { byId: Map<string, Item<PatientRes
   };
 
   return (
-    <div className="mb-8">
-      <Section title={tr("title")} count={groups.length} tone="warn" help={tr("help")}>
-        <ul className="divide-y divide-line">
-          {groups.map((g) => <Group key={g.id} ids={g.patients} byId={byId} tr={tr} onDone={list.reload} onDismiss={() => dismiss(g.id)} />)}
-        </ul>
-      </Section>
-    </div>
+    <Tabs label={t.patients.title}>
+      <Tab id="directory" label={groups.length ? (lang === "fr" ? "Tous les patients" : "كل المرضى") : t.patients.title}>
+        {children}
+      </Tab>
+      {check && groups.length > 0 && (
+        <Tab id="duplicates" label={tr("title")} count={groups.length} tone="warn" sheet>
+          <ul className="divide-y divide-line">
+            {groups.map((g) => (
+              <Group key={g.id} ids={g.patients} byId={byId} tr={tr} onDone={list.reload} onDismiss={() => dismiss(g.id)} />
+            ))}
+          </ul>
+        </Tab>
+      )}
+    </Tabs>
   );
 }
 
