@@ -15,6 +15,10 @@
     python scripts/nabd.py demo             # reset + start + run the full journey (repeatable)
 
 Names: "H-A/admission" (a department), "gw:H-A" (a gateway), "H-A" (a whole hospital).
+
+With Docker Compose (NABD_RUNTIME=docker, set inside the control container) the same
+commands act on containers: kill = docker kill, cut = docker pause, rebuild = stop the
+container, move its database away, start it empty.
 """
 import json
 import os
@@ -28,13 +32,36 @@ import httpx
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PIDS = os.path.join(ROOT, "data", "pids.json")
+CONFIG = os.environ.get("NABD_CONFIG_DIR", os.path.join(ROOT, "config"))
+DOCKER = os.environ.get("NABD_RUNTIME") == "docker"
+DISKS = os.environ.get("NABD_DISKS", "/disks")   # docker: each hospital's volume, mounted by the control container
+
+
+def container(name: str) -> str:
+    """H-A/ward -> nabd-h-a-ward, gw:H-A -> nabd-gw-h-a (container names in docker-compose.yml)."""
+    return "nabd-" + name.replace("gw:", "gw-").replace("/", "-").lower()
+
+
+def docker(*args, check=True) -> str:
+    p = subprocess.run(["docker", *args], capture_output=True, text=True, timeout=60)
+    if check and p.returncode != 0:
+        sys.exit(p.stderr.strip() or f"docker {' '.join(args)} failed")
+    return p.stdout
+
+
+def docker_states() -> dict:
+    """Container state per service name: running, paused, exited..."""
+    names = list(services())
+    out = docker("inspect", "-f", "{{.Name}} {{.State.Status}}", *[container(n) for n in names], check=False)
+    by_container = dict(line.lstrip("/").split(" ", 1) for line in out.splitlines() if " " in line)
+    return {n: by_container.get(container(n), "missing") for n in names}
 HOSPITALS = ["H-A", "H-B", "H-C"]
 
 
 def services() -> dict:
     out = {}
     for h in HOSPITALS:
-        topo = json.load(open(os.path.join(ROOT, "config", f"{h}.json")))
+        topo = json.load(open(os.path.join(CONFIG, f"{h}.json")))
         for dept, url in topo["departments"].items():
             out[f"{h}/{dept}"] = {"module": "nabd.core", "url": url,
                                   "env": {"NABD_HOSPITAL": h, "NABD_DEPARTMENT": dept,
@@ -73,6 +100,10 @@ def select(name: str | None) -> list[str]:
 
 
 def start(name=None):
+    if DOCKER:
+        docker("start", *[container(n) for n in select(name)])
+        wait_ready(select(name), timeout=60)
+        return
     keys_ok = all(os.path.exists(os.path.join(ROOT, "data", "keys", f"{h}.json")) for h in HOSPITALS)
     if not keys_ok or not os.path.exists(os.path.join(ROOT, "config", "genesis.json")):
         subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "genesis.py")], check=True)
@@ -113,14 +144,14 @@ def rebuild(name, timeout=60):
         sys.exit("rebuild takes one department, e.g. H-A/ward")
     hospital, dept = name.split("/")
     signal_to(name, signal.SIGTERM, forget=True)
-    data = os.path.join(ROOT, "data", hospital)
+    data = os.path.join(DISKS, hospital, hospital) if DOCKER else os.path.join(ROOT, "data", hospital)
     graveyard = os.path.join(data, f"destroyed-{dept}-{int(time.time())}")
     os.makedirs(graveyard)
     for suffix in ("", "-wal", "-shm"):  # moved, not deleted: keep it for inspection
         f = os.path.join(data, f"{dept}.sqlite{suffix}")
         if os.path.exists(f):
             shutil.move(f, graveyard)
-    print(f"  {name}: database moved to {os.path.relpath(graveyard, ROOT)} (department is now empty)")
+    print(f"  {name}: database moved to {graveyard if DOCKER else os.path.relpath(graveyard, ROOT)} (department is now empty)")
     t0 = time.time()
     start(name)
     peers = [s["url"] for n, s in svcs.items() if n.startswith(hospital + "/") and n != name]
@@ -143,7 +174,20 @@ def rebuild(name, timeout=60):
     sys.exit(f"{name}: not rebuilt after {timeout}s (see `status` and data/logs)")
 
 
+DOCKER_SIGNAL = {signal.SIGTERM: "stop", signal.SIGKILL: "kill", signal.SIGSTOP: "pause", signal.SIGCONT: "unpause"}
+
+
 def signal_to(name, sig, forget=False):
+    if DOCKER:
+        states = docker_states()
+        verb = DOCKER_SIGNAL[sig]
+        want = {"stop": "running", "kill": "running", "pause": "running", "unpause": "paused"}[verb]
+        targets = [container(n) for n in select(name) if states.get(n) == want or (verb == "stop" and states.get(n) == "paused")]
+        if verb == "stop" and any(states.get(n) == "paused" for n in select(name)):
+            docker("unpause", *[container(n) for n in select(name) if states.get(n) == "paused"], check=False)
+        if targets:
+            docker(verb, *targets, check=False)
+        return
     pids = load_pids()
     for n in select(name):
         if n in pids and alive(pids[n]):
@@ -167,6 +211,11 @@ def network(name, isolated: bool):
 
 
 def status():
+    if DOCKER:
+        svcs = services()
+        for n, st in docker_states().items():
+            print(f"  {n:16s} {svcs[n]['url']:28s} {st}")
+        return
     pids, svcs = load_pids(), services()
     for n, s in svcs.items():
         state = "stopped"

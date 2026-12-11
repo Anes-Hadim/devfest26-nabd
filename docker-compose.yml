@@ -1,0 +1,228 @@
+# Nabd: three synthetic hospitals, each department on its own machine, as on a real site.
+#
+#   docker compose up -d --build        # 13 department PCs + 3 gateways + mission control
+#   open http://127.0.0.1:8101          # CHU A admission PC (each PC serves the staff interface)
+#   docker compose run --rm demo        # the full 15-step journey, outages included
+#   docker compose down -v              # stop and wipe (keys included)
+#
+# Networks: each hospital has its own LAN (lan-h-a ...): its departments and its gateway.
+# Only the three gateways share the WAN. A department of CHU A has no route at all to
+# CHU B's departments; everything between hospitals goes through the gateways.
+# Ports are published on 127.0.0.1 only, with the same numbers as the non-Docker setup.
+
+name: nabd
+
+x-node: &node
+  image: nabd:local
+  restart: "no"
+  depends_on:
+    init: {condition: service_completed_successfully}
+  healthcheck:
+    test: ["CMD", "python", "-c", "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/status' % os.environ['NABD_PORT'], timeout=2)"]
+    interval: 5s
+    timeout: 3s
+    retries: 12
+
+services:
+  init:
+    build: {context: ., dockerfile: deploy/docker/Dockerfile}
+    image: nabd:local
+    command: ["python", "deploy/docker/init.py"]
+    volumes:
+      - net:/app/net
+      - ops:/app/data
+      - h-a-disk:/disks/H-A
+      - h-b-disk:/disks/H-B
+      - h-c-disk:/disks/H-C
+
+  # ---------------------------------------------------------- CHU A (H-A)
+  h-a-admission:
+    <<: *node
+    container_name: nabd-h-a-admission
+    hostname: h-a-admission
+    command: ["python", "-m", "nabd.core"]
+    environment: {NABD_HOSPITAL: H-A, NABD_DEPARTMENT: admission, NABD_PORT: "8101", NABD_TOPOLOGY: /app/net/H-A.json}
+    networks: [lan-h-a]
+    ports: ["127.0.0.1:8101:8101"]
+    volumes: [h-a-disk:/app/data, net:/app/net:ro]
+  h-a-ward:
+    <<: *node
+    container_name: nabd-h-a-ward
+    hostname: h-a-ward
+    command: ["python", "-m", "nabd.core"]
+    environment: {NABD_HOSPITAL: H-A, NABD_DEPARTMENT: ward, NABD_PORT: "8102", NABD_TOPOLOGY: /app/net/H-A.json}
+    networks: [lan-h-a]
+    ports: ["127.0.0.1:8102:8102"]
+    volumes: [h-a-disk:/app/data, net:/app/net:ro]
+  h-a-lab:
+    <<: *node
+    container_name: nabd-h-a-lab
+    hostname: h-a-lab
+    command: ["python", "-m", "nabd.core"]
+    environment: {NABD_HOSPITAL: H-A, NABD_DEPARTMENT: lab, NABD_PORT: "8103", NABD_TOPOLOGY: /app/net/H-A.json}
+    networks: [lan-h-a]
+    ports: ["127.0.0.1:8103:8103"]
+    volumes: [h-a-disk:/app/data, net:/app/net:ro]
+  h-a-pharmacy:
+    <<: *node
+    container_name: nabd-h-a-pharmacy
+    hostname: h-a-pharmacy
+    command: ["python", "-m", "nabd.core"]
+    environment: {NABD_HOSPITAL: H-A, NABD_DEPARTMENT: pharmacy, NABD_PORT: "8104", NABD_TOPOLOGY: /app/net/H-A.json}
+    networks: [lan-h-a]
+    ports: ["127.0.0.1:8104:8104"]
+    volumes: [h-a-disk:/app/data, net:/app/net:ro]
+  h-a-surgery:
+    <<: *node
+    container_name: nabd-h-a-surgery
+    hostname: h-a-surgery
+    command: ["python", "-m", "nabd.core"]
+    environment: {NABD_HOSPITAL: H-A, NABD_DEPARTMENT: surgery, NABD_PORT: "8105", NABD_TOPOLOGY: /app/net/H-A.json}
+    networks: [lan-h-a]
+    ports: ["127.0.0.1:8105:8105"]
+    volumes: [h-a-disk:/app/data, net:/app/net:ro]
+  h-a-radiology:
+    <<: *node
+    container_name: nabd-h-a-radiology
+    hostname: h-a-radiology
+    command: ["python", "-m", "nabd.core"]
+    environment: {NABD_HOSPITAL: H-A, NABD_DEPARTMENT: radiology, NABD_PORT: "8106", NABD_TOPOLOGY: /app/net/H-A.json}
+    networks: [lan-h-a]
+    ports: ["127.0.0.1:8106:8106"]
+    volumes: [h-a-disk:/app/data, net:/app/net:ro]
+  h-a-maternity:
+    <<: *node
+    container_name: nabd-h-a-maternity
+    hostname: h-a-maternity
+    command: ["python", "-m", "nabd.core"]
+    environment: {NABD_HOSPITAL: H-A, NABD_DEPARTMENT: maternity, NABD_PORT: "8107", NABD_TOPOLOGY: /app/net/H-A.json}
+    networks: [lan-h-a]
+    ports: ["127.0.0.1:8107:8107"]
+    volumes: [h-a-disk:/app/data, net:/app/net:ro]
+  gw-h-a:
+    <<: *node
+    container_name: nabd-gw-h-a
+    hostname: gw-h-a
+    command: ["python", "-m", "nabd.gateway"]
+    environment: {NABD_ORG: H-A, NABD_PORT: "8201", NABD_GENESIS: /app/net/genesis.json, NABD_TOPOLOGY: /app/net/H-A.json, NABD_RAFT_BIND: "0.0.0.0:9201"}
+    networks: [lan-h-a, wan]
+    ports: ["127.0.0.1:8201:8201"]
+    volumes: [h-a-disk:/app/data, net:/app/net:ro]
+
+  # ---------------------------------------------------------- CHU B (H-B)
+  h-b-admission:
+    <<: *node
+    container_name: nabd-h-b-admission
+    hostname: h-b-admission
+    command: ["python", "-m", "nabd.core"]
+    environment: {NABD_HOSPITAL: H-B, NABD_DEPARTMENT: admission, NABD_PORT: "8111", NABD_TOPOLOGY: /app/net/H-B.json}
+    networks: [lan-h-b]
+    ports: ["127.0.0.1:8111:8111"]
+    volumes: [h-b-disk:/app/data, net:/app/net:ro]
+  h-b-ward:
+    <<: *node
+    container_name: nabd-h-b-ward
+    hostname: h-b-ward
+    command: ["python", "-m", "nabd.core"]
+    environment: {NABD_HOSPITAL: H-B, NABD_DEPARTMENT: ward, NABD_PORT: "8112", NABD_TOPOLOGY: /app/net/H-B.json}
+    networks: [lan-h-b]
+    ports: ["127.0.0.1:8112:8112"]
+    volumes: [h-b-disk:/app/data, net:/app/net:ro]
+  h-b-lab:
+    <<: *node
+    container_name: nabd-h-b-lab
+    hostname: h-b-lab
+    command: ["python", "-m", "nabd.core"]
+    environment: {NABD_HOSPITAL: H-B, NABD_DEPARTMENT: lab, NABD_PORT: "8113", NABD_TOPOLOGY: /app/net/H-B.json}
+    networks: [lan-h-b]
+    ports: ["127.0.0.1:8113:8113"]
+    volumes: [h-b-disk:/app/data, net:/app/net:ro]
+  h-b-surgery:
+    <<: *node
+    container_name: nabd-h-b-surgery
+    hostname: h-b-surgery
+    command: ["python", "-m", "nabd.core"]
+    environment: {NABD_HOSPITAL: H-B, NABD_DEPARTMENT: surgery, NABD_PORT: "8114", NABD_TOPOLOGY: /app/net/H-B.json}
+    networks: [lan-h-b]
+    ports: ["127.0.0.1:8114:8114"]
+    volumes: [h-b-disk:/app/data, net:/app/net:ro]
+  gw-h-b:
+    <<: *node
+    container_name: nabd-gw-h-b
+    hostname: gw-h-b
+    command: ["python", "-m", "nabd.gateway"]
+    environment: {NABD_ORG: H-B, NABD_PORT: "8202", NABD_GENESIS: /app/net/genesis.json, NABD_TOPOLOGY: /app/net/H-B.json, NABD_RAFT_BIND: "0.0.0.0:9202"}
+    networks: [lan-h-b, wan]
+    ports: ["127.0.0.1:8202:8202"]
+    volumes: [h-b-disk:/app/data, net:/app/net:ro]
+
+  # ---------------------------------------------------------- EHS C (H-C)
+  h-c-admission:
+    <<: *node
+    container_name: nabd-h-c-admission
+    hostname: h-c-admission
+    command: ["python", "-m", "nabd.core"]
+    environment: {NABD_HOSPITAL: H-C, NABD_DEPARTMENT: admission, NABD_PORT: "8121", NABD_TOPOLOGY: /app/net/H-C.json}
+    networks: [lan-h-c]
+    ports: ["127.0.0.1:8121:8121"]
+    volumes: [h-c-disk:/app/data, net:/app/net:ro]
+  h-c-ward:
+    <<: *node
+    container_name: nabd-h-c-ward
+    hostname: h-c-ward
+    command: ["python", "-m", "nabd.core"]
+    environment: {NABD_HOSPITAL: H-C, NABD_DEPARTMENT: ward, NABD_PORT: "8122", NABD_TOPOLOGY: /app/net/H-C.json}
+    networks: [lan-h-c]
+    ports: ["127.0.0.1:8122:8122"]
+    volumes: [h-c-disk:/app/data, net:/app/net:ro]
+  gw-h-c:
+    <<: *node
+    container_name: nabd-gw-h-c
+    hostname: gw-h-c
+    command: ["python", "-m", "nabd.gateway"]
+    environment: {NABD_ORG: H-C, NABD_PORT: "8203", NABD_GENESIS: /app/net/genesis.json, NABD_TOPOLOGY: /app/net/H-C.json, NABD_RAFT_BIND: "0.0.0.0:9203"}
+    networks: [lan-h-c, wan]
+    ports: ["127.0.0.1:8203:8203"]
+    volumes: [h-c-disk:/app/data, net:/app/net:ro]
+
+  # ---------------------------------------------------------- operations (demo machine only)
+  control:
+    image: nabd:local
+    container_name: nabd-control
+    user: root          # talks to the Docker engine to stop, freeze and restart the other machines
+    command: ["python", "scripts/control.py"]
+    depends_on:
+      init: {condition: service_completed_successfully}
+    environment: {NABD_RUNTIME: docker, NABD_CONFIG_DIR: /app/net, NABD_GENESIS: /app/net/genesis.json, NABD_CONTROL_HOST: 0.0.0.0, NABD_DISKS: /disks}
+    networks: [lan-h-a, lan-h-b, lan-h-c, wan]
+    ports: ["127.0.0.1:8300:8300"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ops:/app/data
+      - net:/app/net:ro
+      - h-a-disk:/disks/H-A
+      - h-b-disk:/disks/H-B
+      - h-c-disk:/disks/H-C
+
+  demo:
+    image: nabd:local
+    profiles: [demo]
+    command: ["python", "scripts/demo_journey.py"]
+    depends_on:
+      control: {condition: service_started}
+    environment: {NABD_CONFIG_DIR: /app/net, NABD_GENESIS: /app/net/genesis.json, NABD_CONTROL_URL: "http://control:8300"}
+    networks: [lan-h-a, lan-h-b, lan-h-c, wan]
+    volumes: [ops:/app/data, net:/app/net:ro]
+
+networks:
+  lan-h-a: {name: nabd-lan-h-a}
+  lan-h-b: {name: nabd-lan-h-b}
+  lan-h-c: {name: nabd-lan-h-c}
+  wan: {name: nabd-wan}
+
+volumes:
+  net: {}
+  ops: {}
+  h-a-disk: {}
+  h-b-disk: {}
+  h-c-disk: {}

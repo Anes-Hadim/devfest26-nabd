@@ -9,6 +9,7 @@ import { peerReachable, useNodeStatus } from "@/api/useNodeStatus";
 import { useAuth } from "@/auth/AuthContext";
 import ActionPanel from "@/components/ActionPanel";
 import { useAllowedSpecs, type ActInit } from "@/actions/open";
+import { readable, useCatalog } from "@/api/useCatalog";
 import { DEMO } from "@/demo";
 import {
   IconBed, IconBuildings, IconGlobe, IconHelp, IconLog, IconLogout, IconMerge, IconNetwork, IconPatients, IconPlay, IconPlus, IconRadar, IconReport,
@@ -23,7 +24,7 @@ const WORKERS = [...CLINICAL, "admission_officer", "lab_technician", "lab_biolog
 const BEDSIDE = ["er_nurse", "ward_nurse", "midwife", "er_physician", "ward_physician", "obstetrician"];
 type NavKey = "worklist" | "patients" | "bedside" | "beds" | "shared" | "lookup" | "conflicts" | "review" | "report" | "poste" | "mission" | "members" | "audit" | "guide" | "demo";
 type GroupKey = "groupService" | "groupNetwork" | "groupManage" | "groupPc";
-interface NavItem { href: string; key: NavKey; icon: typeof IconTodo; roles?: string[]; demo?: boolean; everyoneInDemo?: boolean }
+interface NavItem { href: string; key: NavKey; icon: typeof IconTodo; roles?: string[]; reads?: string; demo?: boolean; everyoneInDemo?: boolean }
 
 /*
  * The rail is grouped by where the work happens: in this department, with the
@@ -37,7 +38,7 @@ const GROUPS: { key: GroupKey; items: NavItem[] }[] = [
       { href: "/home/", key: "worklist", icon: IconTodo, roles: WORKERS },
       { href: "/patients/", key: "patients", icon: IconPatients, roles: WORKERS },
       { href: "/bedside/", key: "bedside", icon: IconTablet, roles: BEDSIDE },
-      { href: "/beds/", key: "beds", icon: IconBed },
+      { href: "/beds/", key: "beds", icon: IconBed, reads: "nabd:Pool" },
     ],
   },
   {
@@ -84,7 +85,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const { status, state } = useNodeStatus(4000);
   const [acting, setActing] = useState<ActInit | null>(null);
   const allowed = useAllowedSpecs();
-  const may = (n: NavItem) => !!user && (!n.roles || n.roles.includes(user.role) || (!!n.everyoneInDemo && DEMO)) && (!n.demo || DEMO);
+  const catalog = useCatalog();
+  const scopes = readable(catalog, user?.role);
+  // a page whose data this role may not read is not offered (the node would refuse it, and audit the refusal)
+  const may = (n: NavItem) => !!user && (!n.roles || n.roles.includes(user.role) || (!!n.everyoneInDemo && DEMO)) && (!n.demo || DEMO)
+    && (!n.reads || scopes.has(n.reads));
   const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter(may) })).filter((g) => g.items.length > 0);
   const extra = EXTRA.filter(may);
   const sees = (k: NavKey) => groups.some((g) => g.items.some((n) => n.key === k));

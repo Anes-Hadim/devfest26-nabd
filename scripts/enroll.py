@@ -24,7 +24,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from nabd.gateway.crypto import generate_keys  # noqa: E402
 
-GENESIS = json.load(open(os.path.join(ROOT, "config", "genesis.json")))
+GENESIS = json.load(open(os.environ.get("NABD_GENESIS", os.path.join(ROOT, "config", "genesis.json"))))
 ADMIN = {"X-Nabd-Admin": os.environ.get("NABD_ADMIN_TOKEN", "admin-dev")}
 
 
