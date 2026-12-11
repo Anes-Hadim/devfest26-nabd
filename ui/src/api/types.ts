@@ -143,6 +143,11 @@ export interface AuditRow {
 
 export interface Catalog {
   departments: Record<string, string>;
-  operations: { type: string; resource: string; op: string; safety: string; roles: string[]; description: string }[];
+  /** this hospital's own names for its departments */
+  labels?: Record<string, { fr?: string; ar?: string }>;
+  /** where each role works in this hospital */
+  role_departments?: Record<string, string>;
+  operations: { type: string; resource: string; op: string; safety: string; roles: string[]; description: string; locked?: boolean }[];
   read_scopes: Record<string, string[]>;
+  fingerprint?: string;
 }

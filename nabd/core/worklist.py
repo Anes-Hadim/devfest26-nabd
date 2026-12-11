@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 import time
 
-from nabd.shared.catalog import can_read
+from nabd.shared.organisation import DEFAULT
 
 # order event -> (department doing the work, steps in order: (resource type, label))
 FLOWS: dict[str, tuple[str, list[tuple[str, str]]]] = {
@@ -135,8 +135,9 @@ def activity(store, since_s: float, until_s: float) -> dict:
             "stock": stock, "open_orders_by_department": open_orders, "declarations_overdue": overdue}
 
 
-def order_progress(store, order_type: str, row: dict, role: str) -> dict:
+def order_progress(store, order_type: str, row: dict, role: str, org=DEFAULT) -> dict:
     dept, steps = FLOWS[order_type]
+    dept = org.route(order_type, dept)  # a hospital may send an order to another department
     res = json.loads(row["data"])
     ref = f"{res['resourceType']}/{res['id']}"
     progress, next_step = [], None
@@ -148,7 +149,7 @@ def order_progress(store, order_type: str, row: dict, role: str) -> dict:
             step |= consent
             if consent["decision"] == "deny":
                 step |= {"done": False, "step": "consent: the patient refused (signed declaration on file)"}
-        if found and can_read(role, rtype):  # minimum necessary: detail only if the role may read it
+        if found and org.can_read(role, rtype):  # minimum necessary: detail only if the role may read it
             step["items"] = [{"ref": f"{rtype}/{f['rid']}", "status": f["status"], "by": f["owner"]} for f in found]
         if not step["done"] and next_step is None:
             next_step = step["step"]
@@ -166,7 +167,7 @@ def order_progress(store, order_type: str, row: dict, role: str) -> dict:
             "performed_by": dept, "progress": progress, "next_step": next_step, "done": next_step is None}
 
 
-def orders(store, role: str, patient: str | None = None) -> list[dict]:
+def orders(store, role: str, patient: str | None = None, org=DEFAULT) -> list[dict]:
     out = []
     for order_type in FLOWS:
         rows = store.db.execute(
@@ -174,24 +175,24 @@ def orders(store, role: str, patient: str | None = None) -> list[dict]:
             "WHERE e.type=? AND e.applied=1" + (" AND r.patient=?" if patient else "") + " ORDER BY e.hlc",
             [order_type] + ([patient] if patient else []))
         for row in rows:
-            if can_read(role, row["rtype"]):
-                out.append(order_progress(store, order_type, dict(row), role))
+            if org.can_read(role, row["rtype"]):
+                out.append(order_progress(store, order_type, dict(row), role, org))
     return out
 
 
-def worklist(store, department: str, role: str, include_done: bool = False) -> dict:
-    all_orders = orders(store, role)
+def worklist(store, department: str, role: str, include_done: bool = False, org=DEFAULT) -> dict:
+    all_orders = orders(store, role, org=org)
     to_do = [o for o in all_orders if o["performed_by"] == department and (include_done or not o["done"])]
     mine = [o for o in all_orders if o["order"]["ordered_by"] == department and (include_done or not o["done"])]
     patients = []
-    if can_read(role, "Encounter"):
+    if org.can_read(role, "Encounter"):
         for r in store.db.execute("SELECT data FROM resources WHERE rtype='Encounter' AND owner=? "
                                   "AND COALESCE(status,'') NOT IN ('finished','cancelled')", (department,)):
             e = json.loads(r["data"])
             patients.append({"encounter": f"Encounter/{e['id']}", "patient": (e.get("subject") or {}).get("reference"),
                              "status": e.get("status"), "since": e.get("meta", {}).get("lastUpdated")})
     held = []
-    if can_read(role, "Task"):
+    if org.can_read(role, "Task"):
         held = [{"ref": f"Task/{r['rid']}", "what": json.loads(r["data"]).get("description")}
                 for r in store.db.execute("SELECT rid, data FROM resources WHERE rtype='Task' AND status='requested' "
                                           "AND owner=?", (department,))]

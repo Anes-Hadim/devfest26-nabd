@@ -18,7 +18,14 @@ export const HOSPITAL_NAMES: Record<string, { fr: string; ar: string }> = {
   "H-C": { fr: "EHS C", ar: "المؤسسة الاستشفائية المتخصصة ج" },
 };
 
-export const deptName = (d: string, lang: "fr" | "ar") => DEPARTMENT_NAMES[d]?.[lang] ?? d;
+// A hospital may name its departments itself (config/<hospital>.json, organisation.labels),
+// e.g. "Urgences médico-chirurgicales" or "Médecine interne"; those names win.
+let custom: Record<string, { fr?: string; ar?: string }> = {};
+export function setDepartmentLabels(labels: Record<string, { fr?: string; ar?: string }> | undefined) {
+  custom = labels ?? {};
+}
+
+export const deptName = (d: string, lang: "fr" | "ar") => custom[d]?.[lang] ?? DEPARTMENT_NAMES[d]?.[lang] ?? d;
 export const hospitalName = (h: string, lang: "fr" | "ar") => HOSPITAL_NAMES[h]?.[lang] ?? h;
 
 // Pools are named by the department that defines them (data, often English in
