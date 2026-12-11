@@ -10,7 +10,8 @@ import json
 
 from fastapi import HTTPException
 
-from nabd.shared.catalog import CATALOG, HOLD, ROLES, can_emit
+from nabd.shared.catalog import CATALOG, HOLD
+from nabd.shared.organisation import DEFAULT
 from nabd.shared.events import Command
 from nabd.shared.util import match_key, new_id
 
@@ -49,10 +50,11 @@ def build_event(cmd: Command, user: dict, ctx) -> dict:
     if not spec:
         raise HTTPException(400, f"unknown operation {cmd.type}")
     role = user["role"]
-    if not can_emit(role, cmd.type):
+    org = getattr(ctx, "org", DEFAULT)
+    if not org.can_emit(role, cmd.type):
         raise HTTPException(403, f"role {role} may not perform {cmd.type}")
-    if ROLES.get(role) not in ("*", ctx.department):
-        raise HTTPException(403, f"role {role} works in {ROLES.get(role)}, not on the {ctx.department} node")
+    if org.department_of(role) not in ("*", ctx.department):
+        raise HTTPException(403, f"role {role} works in {org.department_of(role)}, not on the {ctx.department} node")
 
     res = dict(cmd.resource)
     res["resourceType"] = spec.resource
@@ -147,7 +149,7 @@ def build_event(cmd: Command, user: dict, ctx) -> dict:
             raise HTTPException(422, "body.pool_id required with body.unit")
 
     if cmd.type == "specimen.sent":
-        body.setdefault("to_department", "lab")
+        body.setdefault("to_department", getattr(ctx, "org", DEFAULT).route("lab.ordered", "lab"))
 
     if cmd.type in ("specimen.status.updated", "imaging.status.updated") and not res.get("status"):
         raise HTTPException(422, "resource.status required")

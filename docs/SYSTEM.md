@@ -391,6 +391,7 @@ The full audit, with the six columns the brief asks for, is in [SECURITY-AUDIT.m
 | Path | What it does |
 |---|---|
 | `nabd/shared/catalog.py` | Every operation, its rule, who may do it, who may read what |
+| `nabd/shared/organisation.py` | One hospital's own organisation (department names, where roles work, who may do what, where orders go), checked at start-up; safety classes and legal operations locked |
 | `nabd/shared/auth.py` | Offline login |
 | `nabd/core/app.py` | A department's HTTP API and the copier |
 | `nabd/core/rules.py` | Checks done where the person typed: role, department, fields, consent, four-eyes |
@@ -402,6 +403,6 @@ The full audit, with the six columns the brief asks for, is in [SECURITY-AUDIT.m
 | `nabd/gateway/node.py` | Publish, read, outbox, accepting referrals, the bridge to the departments |
 | `nabd/learner/client.py` | The light client for pharmacies, clinics and labs |
 | `scripts/` | Start and break the network (`nabd.py`), mission control (`control.py`), keys (`genesis.py`), enrollment, accounts, backup, the demo |
-| `tests/` | 33 tests, no network needed |
+| `tests/` | 48 tests, no network needed |
 
 Related documents: [OPERATIONS.md](OPERATIONS.md) (every operation, handoffs, assumptions), [PILOT.md](PILOT.md) (equipment, training, governance), [API.md](API.md) (every endpoint), [SECURITY-AUDIT.md](SECURITY-AUDIT.md).

@@ -19,7 +19,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from nabd.gateway.ledger import NoQuorum
 from nabd.gateway.node import Gateway
-from nabd.shared.auth import Auth, LoginFailed, public, session_secret
+from nabd.shared.auth import Auth, LoginFailed, admin_token, public, secret_ok, session_secret
+from nabd.shared.catalog import PUBLISHERS
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -52,6 +53,10 @@ def create_app(gw: Gateway | None = None) -> FastAPI:
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
     app.state.gw = gw
 
+    def admin_ok(given: str) -> bool:
+        expected = admin_token()
+        return bool(expected) and secret_ok(given, expected)
+
     def user(authorization: str = Header(default="")) -> dict:
         tok = authorization.removeprefix("Bearer ").strip()
         u = gw.users.get(tok) or (gw.auth.resolve(tok) if gw.auth else None)
@@ -76,7 +81,7 @@ def create_app(gw: Gateway | None = None) -> FastAPI:
         `summary` is stored in the shared index in clear: keep it a neutral label
         (e.g. "Discharge prescription"), never clinical detail. Corrections can
         specify the parent_version the editor saw before going offline."""
-        if u["role"] not in ("er_physician", "ward_physician", "surgeon", "lab_biologist", "radiologist", "gateway"):
+        if u["role"] not in PUBLISHERS | {"gateway"}:
             raise HTTPException(403, "role may not publish")
         parent = payload.get("parent_version")
         if parent is not None:
@@ -105,6 +110,8 @@ def create_app(gw: Gateway | None = None) -> FastAPI:
 
     @app.post("/records/{record_id}/resolve")
     def resolve(record_id: str, payload: dict, u: dict = Depends(user)):
+        if u["role"] not in PUBLISHERS:
+            raise HTTPException(403, "only a clinician who may publish records chooses between versions")
         return gw.propose("record.resolve", {"record_id": record_id, "version": payload["version"]},
                           {"user_id": u["user_id"], "role": u["role"]})
 
@@ -216,7 +223,7 @@ def create_app(gw: Gateway | None = None) -> FastAPI:
     @app.post("/admin/network")
     def network(payload: dict, x_nabd_admin: str = Header(default="")):
         """Simulate cutting this hospital's WAN link (demo of isolation + recovery)."""
-        if x_nabd_admin != os.environ.get("NABD_ADMIN_TOKEN", "admin-dev"):
+        if not admin_ok(x_nabd_admin):
             raise HTTPException(401, "admin token required")
         gw.set_isolated(bool(payload.get("isolated")))
         return {"isolated": gw.isolated}
@@ -224,13 +231,13 @@ def create_app(gw: Gateway | None = None) -> FastAPI:
     # ------------------------------------------------------ enrollment
     @app.post("/members/propose")
     def member_propose(payload: dict, x_nabd_admin: str = Header(default="")):
-        if x_nabd_admin != os.environ.get("NABD_ADMIN_TOKEN", "admin-dev"):
+        if not admin_ok(x_nabd_admin):
             raise HTTPException(401, "admin token required")
         return gw.propose("member.propose", payload, {"user_id": "admin", "role": "admin"})
 
     @app.post("/members/approve")
     def member_approve(payload: dict, x_nabd_admin: str = Header(default="")):
-        if x_nabd_admin != os.environ.get("NABD_ADMIN_TOKEN", "admin-dev"):
+        if not admin_ok(x_nabd_admin):
             raise HTTPException(401, "admin token required")
         return gw.propose("member.approve", {"org": payload["org"]}, {"user_id": "admin", "role": "admin"})
 

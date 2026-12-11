@@ -4,7 +4,7 @@
 
 When the network, a department or a whole hospital goes down, Algerian hospitals fall back to paper and phone calls, and records stop following the patient. Nabd keeps every department of a hospital working on its own. Hospitals share patient files as equal peers with no central server, and no one can read a shared record without first leaving an audit entry that every hospital holds.
 
-> Solution document: [PDF](docs/solution/Nabd-solution.pdf) (4 pages) · [editable Word / Google Docs version](docs/solution/Nabd-solution.docx) · Video: _link_ · Synthetic data only, never real patients.
+> Solution document: [PDF](docs/solution/Nabd-solution.pdf) (4 pages) · [editable Word / Google Docs version](docs/solution/Nabd-solution.docx) · [Video, 4:51](docs/video/nabd-video.mp4) ([narration](docs/video/narration.md)) · Synthetic data only, never real patients.
 
 ## Architecture
 
@@ -21,9 +21,9 @@ When the network, a department or a whole hospital goes down, Algerian hospitals
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-python scripts/nabd.py demo           # wipe data, start 3 hospitals (13 departments + 3 gateways), run the full journey (15 steps)
+python scripts/nabd.py demo           # wipe data, start 3 hospitals (13 departments + 3 gateways), run the full journey (16 steps, 96 checks)
                                       # repeatable: run it as many times as you like
-python -m pytest                      # 33 tests: escrow, ownership, idempotency, consensus state, crypto, login
+python -m pytest                      # 48 tests: escrow, ownership, idempotency, consensus state, crypto, login
 python scripts/control.py             # mission control on 127.0.0.1:8300 (lets the dashboard press the failure buttons)
 python scripts/nabd.py stop           # or: reset (wipe data, keep keys)
 ```
@@ -61,13 +61,27 @@ API docs for any running node are at `http://127.0.0.1:<port>/docs`. Ports: H-A 
 docker compose up -d --build          # 13 department PCs + 3 gateways + mission control (16 containers)
 open http://127.0.0.1:8101            # CHU A admission; every department container serves the staff interface
 open http://127.0.0.1:8101/demo/      # live network monitor + failure buttons (admin key: admin-dev)
-docker compose run --rm demo          # the same 15-step journey, outages included, inside the network
+docker compose run --rm demo          # the same 16-step journey, outages included, inside the network
 docker compose down -v                # stop and wipe everything (keys included)
 ```
 
 Each hospital has its own network (`nabd-lan-h-a`, `-h-b`, `-h-c`) with its departments and its gateway; only the three gateways share `nabd-wan`. A department of CHU A cannot even resolve a CHU B machine: everything between hospitals goes through the gateways, as on real sites. Each hospital's data and private keys live on its own volume. Under Docker the failure buttons act on containers (`kill`, `pause`, `stop`/`start`; isolation is the node's own network switch). The backup drill runs only without Docker. Same ports as above, published on 127.0.0.1 only.
 
-**Configuration.** One file per hospital, `config/<hospital>.json`: its departments and their addresses, its gateway, the LAN token, the session secret, the time after which a copy is shown as stale, `civil_status_birth_days` (5, or 20 for a hospital in a southern wilaya) and `public_holidays` (the year's religious holidays, which move each year; fixed national holidays are built in). The network of hospitals is `config/genesis.json` (public keys only, see Peer enrollment). Environment variables override the secrets: `NABD_LAN_TOKEN`, `NABD_SESSION_SECRET`, `NABD_ADMIN_TOKEN`, `NABD_ALLOW_DEMO_TOKENS`, `NABD_RAFT_SECRET`.
+**Configuration.** One file per hospital, `config/<hospital>.json`: its departments and their addresses, how it is organised (below), its gateway, the LAN token, the session secret, the time after which a copy is shown as stale, `civil_status_birth_days` (5, or 20 for a hospital in a southern wilaya) and `public_holidays` (the year's religious holidays, which move each year; fixed national holidays are built in). The network of hospitals is `config/genesis.json` (public keys only, see Peer enrollment). Environment variables override the secrets: `NABD_LAN_TOKEN`, `NABD_SESSION_SECRET`, `NABD_ADMIN_TOKEN`, `NABD_ALLOW_DEMO_TOKENS`, `NABD_RAFT_SECRET`.
+
+**Each hospital its own organisation.** No two hospitals are organised the same way, so the optional `organisation` block of `config/<hospital>.json` describes this one, with no code change. EHS C in the demo has no laboratory department: its lab staff work at the emergency PC, and lab orders go there.
+
+```json
+"organisation": {
+  "labels":  {"admission": {"fr": "Urgences et laboratoire", "ar": "الاستعجالات والمخبر"}},
+  "roles":   {"lab_technician": "admission", "lab_biologist": "admission"},
+  "grant":   {"triage.recorded": ["midwife"]},
+  "revoke":  {"blood.requested": ["er_physician"]},
+  "routing": {"lab.ordered": "admission", "blood.requested": "admission"}
+}
+```
+
+`labels` names the departments on screen; `roles` says where a role works; `grant` and `revoke` change who may perform an operation; `routing` says which department receives an order. What a hospital cannot change: the safety class of an operation (always allowed, owner decides, reserved quota, held), and who performs result validation, consent and refusal, death certificates and blood issue (law and the two-person rule). A wrong file stops the PC at start-up with the reason. All PCs of a hospital read the same file; each shows its fingerprint in `/status`, and the network monitor flags a PC that differs.
 
 **Synthetic fixtures.** `fixtures/users.json` holds one synthetic staff account per role and hospital (36 accounts, password `nabd-demo`). The demo creates synthetic patients (Karim Benali, Samira Haddad, Meriem Bouzid and her newborn) with made-up national ID numbers. No real patient data is used anywhere.
 
@@ -244,10 +258,11 @@ tests/                   unit tests, no network needed
 | Clean install from a fresh clone, following only this README (venv, install, demo, tests) | ✅ passed on macOS, 2026-12-11; to repeat on Linux and Windows by a teammate |
 | Staff UI (FR/AR) + mission-control dashboard | ✅ |
 | Solution document ([PDF](docs/solution/Nabd-solution.pdf), [editable .docx](docs/solution/Nabd-solution.docx), [diagram sources](docs/solution/diagrams)) | ✅ to be read and reworded by every teammate |
-| Video | ⏳ |
+| [Video](docs/video/nabd-video.mp4) (4:51, captions on screen; [narration script](docs/video/narration.md) for an optional voice-over) | ✅ filmed on the real network, synthetic patients |
 | Backup/restore with drill, troubleshooting, security audit (peer network part) | ✅ |
 | Break-glass review, per-hospital key generation, architecture diagram, frozen API for the UI | ✅ |
 | Docker Compose: per-hospital LANs + WAN, 16 containers, full demo passes inside it, live network monitor | ✅ tested 2026-12-11 (Docker Desktop, macOS) |
+| Each hospital its own organisation (`organisation` in `config/<hospital>.json`), safety rules locked | ✅ demo step 16, `tests/test_organisation.py` |
 
 ## Technology choices
 

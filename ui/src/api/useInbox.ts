@@ -23,7 +23,7 @@ export function useInbox(interval: number) {
   const scope = readable(catalog, user?.role);
   const { byId } = usePatients();
   const mayReadTasks = scope.has("Task") && scope.has("Patient");
-  const tasks = usePoll(mayReadTasks ? (token) => api.resources<Referral>(token, "Task") : null, [mayReadTasks], 30000);
+  const tasks = usePoll(mayReadTasks ? (token) => api.resources<Referral>(token, "Task") : null, [mayReadTasks], 10000);
 
   const localPatients = useMemo(() => {
     const sent = new Map<string, string>();

@@ -59,6 +59,10 @@ ROLES: dict[str, str] = {
     "hospital_manager": "governance",  # activity report only (counts, never names)
 }
 
+# the local audit log says who read which record: kept for the people who answer for that
+AUDIT_READERS = {"privacy_officer", "hospital_manager"}
+# roles that may publish a record to the network, and so settle competing versions of it
+PUBLISHERS = {"er_physician", "ward_physician", "surgeon", "obstetrician", "lab_biologist", "radiologist"}
 PHYSICIANS = {"er_physician", "ward_physician", "surgeon", "obstetrician"}
 CLINICAL = PHYSICIANS | {"er_nurse", "ward_nurse", "midwife"}
 

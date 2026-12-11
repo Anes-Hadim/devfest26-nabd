@@ -16,6 +16,7 @@ commands. It listens on 127.0.0.1 only and every action needs the admin token.
 Header for POST: X-Nabd-Admin: <NABD_ADMIN_TOKEN, default admin-dev>
 """
 import concurrent.futures as cf
+import hmac
 import importlib.util
 import json
 import os
@@ -32,7 +33,8 @@ _spec = importlib.util.spec_from_file_location("nabd_cli", os.path.join(ROOT, "s
 ctl = importlib.util.module_from_spec(_spec)  # scripts/nabd.py (its name would clash with the nabd package)
 _spec.loader.exec_module(ctl)
 
-ADMIN = os.environ.get("NABD_ADMIN_TOKEN", "admin-dev")
+# same rule as the nodes: the public default key only while demo tokens are on
+ADMIN = os.environ.get("NABD_ADMIN_TOKEN") or ("admin-dev" if os.environ.get("NABD_ALLOW_DEMO_TOKENS", "1") != "0" else "")
 ACTIONS = {"start", "stop", "kill", "cut", "restore", "isolate", "reconnect", "rebuild"}
 TIMEOUT = {"rebuild": 90, "start": 40}
 
@@ -41,7 +43,7 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 
 
 def admin(token: str):
-    if token != ADMIN:
+    if not ADMIN or not hmac.compare_digest(token.encode(), ADMIN.encode()):
         raise HTTPException(401, "admin token required")
 
 
