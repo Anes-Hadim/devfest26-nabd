@@ -107,7 +107,8 @@ CATALOG: dict[str, EventSpec] = {s.type: s for s in [
     _spec("death.declared", "DocumentReference", "create", OWNER, {"admission_officer"},
           "Death declared to the commune's civil registrar within 24 h (Ordonnance 70-20, art. 79)."),
     _spec("birth.declared", "DocumentReference", "create", OWNER, {"admission_officer", "midwife"},
-          "Birth declared to the commune's civil registrar within 5 days (Ordonnance 70-20, art. 61-62)."),
+          "Birth declared to the commune's civil registrar within 5 days, 20 in the southern wilayas; delivery day "
+          "not counted, a weekend or holiday moves the deadline (Ordonnance 70-20, art. 61-62, Law 14-08)."),
     _spec("appointment.scheduled", "Appointment", "create", OWNER, {"admission_officer"},
           "Schedule a visit or procedure."),
     _spec("triage.recorded", "Observation", "create", APPEND, {"er_nurse", "er_physician"},
@@ -162,7 +163,11 @@ CATALOG: dict[str, EventSpec] = {s.type: s for s in [
     _spec("surgery.readiness.recorded", "Task", "create", OWNER, {"or_coordinator", "surgeon"},
           "Pre-op checklist / room readiness."),
     _spec("consent.recorded", "Consent", "create", OWNER, PHYSICIANS,
-          "The patient's free and informed consent to a procedure, with the reference of the signed paper form."),
+          "The patient's free and informed consent (Law 18-11, art. 343), with the signed form's reference. "
+          "body.emergency + body.reason: care given without consent in an emergency (art. 344)."),
+    _spec("consent.refused", "Consent", "create", OWNER, PHYSICIANS,
+          "The patient or their legal representative refuses; reference of the written declaration (art. 344). "
+          "Blocks booking the operating room for that procedure."),
     # ---- Maternity -----------------------------------------------------
     _spec("partogram.recorded", "Observation", "create", APPEND, {"midwife", "obstetrician"},
           "Labour monitoring: dilatation, contractions, fetal heart rate."),

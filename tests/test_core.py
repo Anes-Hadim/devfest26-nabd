@@ -231,3 +231,43 @@ def test_manager_reads_no_record_and_newborn_needs_a_mother(tmp_path):
     assert c.get("/resources/Patient", headers=h("mgr")).status_code == 403
     assert c.get("/reports/activity", headers=h("mgr")).status_code == 200
     assert c.get("/reports/activity", headers=h("mw")).status_code == 403
+
+
+def test_birth_deadline_follows_law_14_08():
+    import datetime as dt
+
+    from nabd.core.worklist import birth_deadline
+    day = lambda ts: dt.datetime.fromtimestamp(ts).date().isoformat()
+    assert day(birth_deadline("2026-12-09", 5, [])) == "2026-12-14"   # Wed + 5 = Mon, a working day
+    assert day(birth_deadline("2026-12-06", 5, [])) == "2026-12-13"   # Sun + 5 = Fri -> after the weekend, Sun
+    assert day(birth_deadline("2026-06-30", 5, [])) == "2026-07-06"   # ends on 5 July (Independence Day) -> Mon
+    assert day(birth_deadline("2026-12-09", 20, [])) == "2026-12-29"  # southern wilayas: 20 days
+    assert day(birth_deadline("2026-12-09", 5, ["2026-12-14"])) == "2026-12-15"  # a configured religious holiday
+
+
+def test_signed_refusal_blocks_the_operating_room(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from nabd.core.app import Ctx, create_app
+    store = Store(str(tmp_path / "s.sqlite"), "surgery")
+    users = {"s": {"hospital": "H-A", "user_id": "s", "role": "surgeon"},
+             "o": {"hospital": "H-A", "user_id": "o", "role": "or_coordinator"}}
+    c = TestClient(create_app(Ctx(hospital="H-A", department="surgery", store=store, hlc=HLC("H-A/surgery"),
+                                  users=users, peers={}, lan_token="l", admin_token="a", match_secret="m",
+                                  stale_after=20), replicate=False))
+    post = lambda t, type_, res, body=None: c.post("/commands", headers={"Authorization": f"Bearer {t}"},
+                                                   json={"type": type_, "resource": res, "body": body or {}})
+    pat = {"reference": "Patient/p1"}
+    sr = post("s", "surgery.requested", {"subject": pat, "code": {"text": "CABG"}}).json()["resource"]["id"]
+    based = [{"reference": f"ServiceRequest/{sr}"}]
+    post("o", "pool.defined", {"id": "or", "units": ["r1"]})
+    book = lambda: post("o", "surgery.scheduled", {"participant": [{"actor": pat}], "basedOn": based},
+                        {"pool_id": "or", "unit": "r1", "patient_id": "p1"})
+    assert post("s", "consent.refused", {"patient": pat, "sourceReference": based[0]}).status_code == 200
+    r = book()
+    assert r.status_code == 409 and "refused" in r.json()["detail"]
+    assert post("s", "consent.recorded", {"patient": pat, "sourceReference": based[0]},
+                {"emergency": True}).status_code == 422          # an emergency needs a written reason
+    assert post("s", "consent.recorded", {"patient": pat, "sourceReference": based[0]},
+                {"emergency": True, "reason": "unconscious, tamponade"}).status_code == 200
+    assert book().status_code == 200

@@ -70,6 +70,8 @@ Operations with extra body fields:
 | `specimen.sent` | `to_department` (default `lab`): a specimen taken on the ward becomes the lab's |
 | `specimen.status.updated`, `imaging.status.updated` | `resource.id` and `resource.status` required |
 | `blood.issued` | `pool_id`, `quantity` (from the lab's counted blood stock; refused beyond stock) |
+| `consent.recorded` | `resource.sourceReference` = the order (`ServiceRequest/…`). In an emergency without consent: `body.emergency: true` and `body.reason` (required; Law 18-11 art. 344) |
+| `consent.refused` | `resource.sourceReference` = the order. `surgery.scheduled` for that order then answers `409` until a new consent or an emergency decision is recorded |
 | `newborn.registered` | `resource.extension: [{"url": "urn:nabd:mother", "valueReference": {"reference": "Patient/<mother>"}}]` required |
 | `birth.declared`, `death.declared` | `resource.subject` = the newborn / the deceased; clears the item from the admissions worklist |
 | `encounter.arrived` | `resource.id`: the planned encounter created when the referral was accepted |
@@ -91,7 +93,7 @@ A referral answers `"status": "held"`: the gateway publishes it within about 2 s
  "my_orders": [], "patients_here": [], "held": [], "isolated": false, "stale_departments": []}
 ```
 
-A finished step lists what answered it, if the reader's role may read that type: `"items": [{"ref": "DiagnosticReport/…", "status": "final", "by": "lab"}]`. The steps per order type: lab (specimen, result, verified report), imaging (exam scheduled, report), surgery (consent, room booked, readiness), blood (cross-match, units issued), prescription (dispensed, given), newborn and death (declaration, with `due_by` and `overdue`). A step links to its order by any reference: `basedOn`, `request` or `authorizingPrescription`. **The UI must set that reference when it creates the step**, or the order never shows as done.
+A finished step lists what answered it, if the reader's role may read that type: `"items": [{"ref": "DiagnosticReport/…", "status": "final", "by": "lab"}]`. The steps per order type: lab (specimen, result, verified report), imaging (exam scheduled, report), surgery (consent, room booked, readiness), blood (cross-match, units issued), prescription (dispensed, given), newborn and death (declaration, with `due_by` and `overdue`). A birth's `due_by` follows the civil status code as amended in 2014: 5 days (20 in the southern wilayas), the day of delivery not counted, moved past weekends and holidays. A consent step carries `decision` (`permit` or `deny`) and `emergency`. A step links to its order by any reference: `basedOn`, `request` or `authorizingPrescription`. **The UI must set that reference when it creates the step**, or the order never shows as done.
 
 Show `stale_departments` on the screen: a step done in a department we have not heard from shows as not done until it reconnects.
 

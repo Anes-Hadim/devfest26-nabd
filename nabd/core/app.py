@@ -74,6 +74,8 @@ def load_ctx() -> Ctx:
     users_path = os.environ.get("NABD_USERS", os.path.join(ROOT, "fixtures", "users.json"))
     auth = Auth(hospital, json.load(open(users_path)), session_secret(hospital, topo))
     users = auth.by_token  # demo tokens, empty when NABD_ALLOW_DEMO_TOKENS=0
+    worklist.CIVIL.update(birth_days=int(topo.get("civil_status_birth_days", 5)),  # 20 in the southern wilayas
+                          holidays=list(topo.get("public_holidays", [])))  # religious holidays, set each year
     return Ctx(hospital=hospital, department=dept, store=store, hlc=HLC(f"{hospital}/{dept}", store.last_hlc()),
                users=users, peers=peers, lan_token=os.environ.get("NABD_LAN_TOKEN", topo.get("lan_token", "lan-dev")),
                admin_token=os.environ.get("NABD_ADMIN_TOKEN", "admin-dev"),
