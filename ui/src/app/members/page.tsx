@@ -3,7 +3,7 @@ import Members from "@/screens/Members";
 
 export default function Page() {
   return (
-    <TechnicalPage>
+    <TechnicalPage tool="members">
       <Members />
     </TechnicalPage>
   );

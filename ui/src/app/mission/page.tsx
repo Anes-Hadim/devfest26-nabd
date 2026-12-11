@@ -3,7 +3,7 @@ import Mission from "@/screens/Mission";
 
 export default function Page() {
   return (
-    <TechnicalPage>
+    <TechnicalPage tool="mission">
       <Mission />
     </TechnicalPage>
   );

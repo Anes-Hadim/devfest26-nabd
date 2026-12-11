@@ -2,7 +2,7 @@
 
 import { Tab, Tabs } from "@/components/Tabs";
 
-import { canUseTechnicalTools } from "@/api/roles";
+import { canOpenTool } from "@/api/roles";
 import { DEMO } from "@/demo";
 import { SCENARIOS } from "@/demoScenarios";
 import AppShell from "@/components/AppShell";
@@ -337,7 +337,7 @@ export default function Guide() {
             ))}
           </dl>
         </Tab>
-        {DEMO && canUseTechnicalTools(user?.role) && (
+        {DEMO && canOpenTool("demo", user?.role) && (
           <Tab id="demo" label={t.nav.demo} sheet>
             <div className="divide-y divide-line">
               {SCENARIOS.map((scenario) => (

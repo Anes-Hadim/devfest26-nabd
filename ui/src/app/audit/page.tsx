@@ -3,7 +3,7 @@ import Audit from "@/screens/Audit";
 
 export default function Page() {
   return (
-    <TechnicalPage>
+    <TechnicalPage tool="audit">
       <Audit />
     </TechnicalPage>
   );

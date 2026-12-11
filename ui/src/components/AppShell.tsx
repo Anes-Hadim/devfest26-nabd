@@ -17,7 +17,7 @@ import {
 } from "@/components/icons";
 import { Lamp } from "@/components/ui";
 import { fill, useI18n } from "@/i18n";
-import { canUseTechnicalTools } from "@/api/roles";
+import { canOpenTool, type Tool } from "@/api/roles";
 import { deptName, hospitalName } from "@/i18n/places";
 
 const CLINICAL = ["er_physician", "ward_physician", "surgeon", "obstetrician", "er_nurse", "ward_nurse", "midwife", "pharmacist"];
@@ -25,7 +25,7 @@ const WORKERS = [...CLINICAL, "admission_officer", "lab_technician", "lab_biolog
 const BEDSIDE = ["er_nurse", "ward_nurse", "midwife", "er_physician", "ward_physician", "obstetrician"];
 type NavKey = "worklist" | "patients" | "bedside" | "beds" | "shared" | "lookup" | "conflicts" | "review" | "report" | "poste" | "mission" | "members" | "audit" | "guide" | "demo";
 type GroupKey = "groupService" | "groupNetwork" | "groupManage" | "groupPc";
-interface NavItem { href: string; key: NavKey; icon: typeof IconTodo; roles?: string[]; reads?: string; demo?: boolean; technical?: boolean }
+interface NavItem { href: string; key: NavKey; icon: typeof IconTodo; roles?: string[]; reads?: string; demo?: boolean; tool?: Tool }
 
 /*
  * The rail is grouped by where the work happens: in this department, with the
@@ -55,21 +55,21 @@ const GROUPS: { key: GroupKey; items: NavItem[] }[] = [
     key: "groupManage",
     items: [
       { href: "/report/", key: "report", icon: IconReport, roles: ["hospital_manager", "admission_officer"] },
-      { href: "/mission/", key: "mission", icon: IconRadar, technical: true },
-      { href: "/members/", key: "members", icon: IconBuildings, technical: true },
+      { href: "/mission/", key: "mission", icon: IconRadar, tool: "mission" },
+      { href: "/members/", key: "members", icon: IconBuildings, tool: "members" },
     ],
   },
   {
     key: "groupPc",
     items: [
       { href: "/poste/", key: "poste", icon: IconNetwork },
-      { href: "/audit/", key: "audit", icon: IconLog, technical: true },
+      { href: "/audit/", key: "audit", icon: IconLog, tool: "audit" },
     ],
   },
 ];
 const EXTRA: NavItem[] = [
   { href: "/guide/", key: "guide", icon: IconHelp },
-  { href: "/demo/", key: "demo", icon: IconPlay, demo: true, technical: true },
+  { href: "/demo/", key: "demo", icon: IconPlay, demo: true, tool: "demo" },
 ];
 
 /**
@@ -91,7 +91,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const scopes = readable(catalog, user?.role);
   // a page whose data this role may not read is not offered (the node would refuse it, and audit the refusal)
   const may = (n: NavItem) => !!user && (!n.roles || n.roles.includes(user.role)) && (!n.reads || scopes.has(n.reads))
-    && (!n.technical || canUseTechnicalTools(user.role)) && (!n.demo || DEMO);
+    && (!n.tool || canOpenTool(n.tool, user.role)) && (!n.demo || DEMO);
   const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter(may) })).filter((g) => g.items.length > 0);
   const extra = EXTRA.filter(may);
   const sees = (k: NavKey) => groups.some((g) => g.items.some((n) => n.key === k));

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api } from "@/api/client";
 import { ageParts, displayName, hlcMs, refId } from "@/api/fhir";
@@ -7,6 +8,7 @@ import { usePatients } from "@/api/usePatients";
 import { usePoll } from "@/api/usePoll";
 import { useAuth } from "@/auth/AuthContext";
 import { Tab, Tabs } from "@/components/Tabs";
+import { IconClose, IconHelp } from "@/components/icons";
 import AppShell from "@/components/AppShell";
 import { Empty, LoadState, OrderRow, PageHeader } from "@/components/ui";
 import { fill, useI18n } from "@/i18n";
@@ -37,6 +39,13 @@ function Content() {
   const completed = Array.from(new Map([...(w?.to_do ?? []), ...(w?.my_orders ?? [])].filter((o) => o.done).map((o) => [o.order.ref, o])).values()).sort(
     (a, b) => (hlcMs(b.order.ordered_at) ?? 0) - (hlcMs(a.order.ordered_at) ?? 0),
   );
+  // shown once per PC, until the guide is opened or the tip closed
+  const [tip, setTip] = useState(false);
+  useEffect(() => setTip(!localStorage.getItem("nabd.guideSeen")), []);
+  const hideTip = () => {
+    localStorage.setItem("nabd.guideSeen", "1");
+    setTip(false);
+  };
   const first = user?.name.replace(/\s*\(.*\)$/, "") ?? "";
 
   return (
@@ -50,6 +59,19 @@ function Content() {
         <p role="status" className="mb-8 rounded-lg bg-amber-tint px-4 py-3 text-sm text-amber-ink">
           {fill(t.work.stale, { list: w.stale_departments.map((d) => deptName(d, lang)).join(t.listSep) })}
         </p>
+      )}
+
+      {tip && (
+        <div className="mb-6 flex items-center gap-3 rounded-md bg-sign-tint px-4 py-2.5 text-sm">
+          <IconHelp size={18} className="shrink-0 text-sign" />
+          <p className="flex-1">
+            {t.work.tip}{" "}
+            <Link href="/guide/" onClick={hideTip} className="font-semibold text-sign underline underline-offset-4">{t.work.tipLink}</Link>
+          </p>
+          <button type="button" onClick={hideTip} aria-label={t.common.close} className="grid size-7 place-items-center rounded text-ink-soft hover:bg-white/70">
+            <IconClose size={16} />
+          </button>
+        </div>
       )}
 
       {!w && <LoadState error={wl.error} loading={wl.loading} onRetry={wl.reload} />}

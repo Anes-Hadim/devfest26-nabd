@@ -89,6 +89,7 @@ const fr = {
     cancel: "Annuler",
     back: "Retour",
     saved: "Enregistré sur ce poste",
+    savedHelp: "Les autres services le reçoivent dès qu'ils sont joignables, même si le réseau est coupé maintenant.",
     held: "Enregistré, en attente des autres hôpitaux",
     openFile: "Ouvrir le dossier",
     another: "Autre saisie",
@@ -163,6 +164,8 @@ const fr = {
   work: {
     lateLabel: "En retard",
     title: "À faire",
+    tip: "Première fois ici ? Le bouton d'une ligne fait l'étape suivante ; « Nouvelle saisie » (touche N) fait tout le reste.",
+    tipLink: "Le guide en 2 minutes",
     hello: "Bonjour {name}",
     todo: "À traiter",
     todoEmpty: "Aucune tâche en attente.",

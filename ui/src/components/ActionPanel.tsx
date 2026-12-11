@@ -355,7 +355,7 @@ export default function ActionPanel({ onClose, init = {} }: { onClose: () => voi
       <div className="px-5 py-8">
         <span className="grid size-10 place-items-center rounded-full bg-sign-tint text-sign"><IconCheck size={22} /></span>
         <p className="mt-4 text-lg font-semibold">{done.status === "held" ? t.ui.held : t.ui.saved}</p>
-        {done.status === "held" && <p className="mt-1 max-w-[42ch] text-sm text-ink-soft">{t.ui.heldHelp}</p>}
+        <p className="mt-1 max-w-[42ch] text-sm text-ink-soft">{done.status === "held" ? t.ui.heldHelp : t.ui.savedHelp}</p>
         <div className="mt-6 flex flex-wrap gap-2">
           {(newPatient || patient) && (
             <Button onClick={() => { router.push(`/patient/?id=${encodeURIComponent(newPatient ?? patient!)}`); onClose(); }}>{t.ui.openFile}</Button>
@@ -439,9 +439,9 @@ export default function ActionPanel({ onClose, init = {} }: { onClose: () => voi
     body = (
       <form onSubmit={submit} className="flex min-h-full flex-col" noValidate>
         <div className="flex-1 space-y-4 px-5 py-4">
-          {spec.help && spec.showWarning && (
-            <p className="rounded-md bg-amber-tint px-3 py-2 text-sm text-amber-ink">{spec.help[lang]}</p>
-          )}
+          {spec.help && (spec.showWarning
+            ? <p className="rounded-md bg-amber-tint px-3 py-2 text-sm text-amber-ink">{spec.help[lang]}</p>
+            : <p className="text-sm leading-relaxed text-ink-soft">{spec.help[lang]}</p>)}
           {spec.needsPatient && (
             <div className="flex items-center justify-between gap-3 rounded-md bg-hover px-3 py-2.5">
               <div className="min-w-0">
