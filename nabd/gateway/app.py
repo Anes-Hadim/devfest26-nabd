@@ -110,8 +110,13 @@ def create_app(gw: Gateway | None = None) -> FastAPI:
         for r in gw.state.records.values():
             meta = r["versions"][str(r["current"])]
             if gw.org in (meta.get("policy") or {}).get("orgs", []) or r["owner"] == gw.org:
+                with gw.lock:
+                    acc = gw.db.execute("SELECT local_patient, encounter_id FROM accepted WHERE record_id=?",
+                                        (r["record_id"],)).fetchone()
                 out.append({"record_id": r["record_id"], "gpid": r["gpid"], "origin": r["owner"],
-                            "version": r["current"], "summary": meta.get("summary"), "ts": meta.get("ts")})
+                            "version": r["current"], "summary": meta.get("summary"), "ts": meta.get("ts"),
+                            "accepted": bool(acc and acc["encounter_id"]),
+                            "local_patient": acc["local_patient"] if acc and acc["encounter_id"] else None})
         return {"items": out}
 
     @app.get("/index/patients/{gpid}")
